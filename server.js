@@ -11,11 +11,12 @@ const { exportToExcel } = require('./src/excel-export');
 const PptxBuilder = require('./src/pptx-builder');
 const { analyzeComments } = require('./src/comment-analyzer');
 const { analyzeInsights } = require('./src/insight-analyzer');
-const { getPreviousPeriod, dayStart, dayEnd, monthRange, recentMonths } = require('./src/period-utils');
+const { getPreviousPeriod, monthRange, recentMonths } = require('./src/period-utils');
 const { isVercel, isBlobEnabled, saveArtifact, readArtifactDetails, listArtifacts } = require('./src/artifact-storage');
 const { loadReportAnalysis, loadUsableAnalysis, saveAnalysis } = require('./src/analysis-cache');
 const { isReliable, missingReachRatio, comparePreviousReach } = require('./src/period-comparison');
 const { groupReports } = require('./src/report-library');
+const { weeklyBreakdown } = require('./src/weekly-breakdown');
 const { openProgressStream } = require('./src/progress-stream');
 
 const app = express();
@@ -387,44 +388,6 @@ app.get('/api/trends/month', async (req, res) => {
 
 // ===== 比較模式 API =====
 
-/**
- * 將貼文依週分組，回傳每週的觸及與互動率
- */
-function groupPostsByWeek(posts, startStr, endStr) {
-  const start = dayStart(startStr);
-  const end = dayEnd(endStr);
-  const totalDays = Math.ceil((end - start) / 86400000);
-  const weekCount = Math.ceil(totalDays / 7);
-
-  const weeks = [];
-  for (let w = 0; w < weekCount; w++) {
-    weeks.push({ reach: 0, engagement: 0, posts: 0 });
-  }
-
-  posts.forEach(p => {
-    const d = new Date(p.createdTime);
-    const dayOffset = Math.floor((d - start) / 86400000);
-    const weekIdx = Math.min(Math.floor(dayOffset / 7), weekCount - 1);
-    if (weekIdx >= 0 && weekIdx < weekCount) {
-      weeks[weekIdx].reach += p.reach || 0;
-      weeks[weekIdx].engagement += p.totalEngagement || 0;
-      weeks[weekIdx].posts++;
-    }
-  });
-
-  return {
-    labels: weeks.map((_, i) => `第${i + 1}週`),
-    reach: weeks.map(w => w.reach),
-    engagement: weeks.map(w => w.reach > 0 ? parseFloat(((w.engagement / w.reach) * 100).toFixed(1)) : 0),
-  };
-}
-
-function padArray(arr, len) {
-  const result = [...arr];
-  while (result.length < len) result.push(0);
-  return result.slice(0, len);
-}
-
 app.get('/api/trends/compare', async (req, res) => {
   let stream;
   try {
@@ -450,6 +413,7 @@ app.get('/api/trends/compare', async (req, res) => {
       let allPosts = [];
       let totalReach = 0;
       let totalEngagement = 0;
+      let isPartialReach = false;
 
       for (const [bKey, bCfg] of brandsToFetch) {
         const label = `${bCfg.name} 期間 ${periodName}`;
@@ -459,13 +423,14 @@ app.get('/api/trends/compare', async (req, res) => {
 
         totalReach += analysis.kpi.totalReach || 0;
         totalEngagement += analysis.kpi.totalEngagement || 0;
-        if (analysis.posts) allPosts = allPosts.concat(analysis.posts);
+        if (analysis.kpi.totalPosts > 0 && !isReliable(analysis)) isPartialReach = true;
+        if (analysis.posts) allPosts = allPosts.concat(analysis.posts.map(p => ({ ...p, brandKey: bKey })));
       }
 
       const totalPosts = allPosts.length;
       const avgEngagement = totalReach > 0 ? ((totalEngagement / totalReach) * 100) : 0;
       const avgReachPerPost = totalPosts > 0 ? Math.round(totalReach / totalPosts) : 0;
-      const weekly = groupPostsByWeek(allPosts, start, end);
+      const weeks = weeklyBreakdown(allPosts, start, end);
 
       // Top 3 posts by reach
       const topPosts = [...allPosts]
@@ -476,9 +441,15 @@ app.get('/api/trends/compare', async (req, res) => {
           reach: p.reach || 0,
           engagementRate: p.reach > 0 ? parseFloat(((p.totalEngagement || 0) / p.reach * 100).toFixed(1)) : 0,
           permalink: p.permalink || '',
+          brandKey: p.brandKey,
         }));
 
-      return { totalReach, totalEngagement, totalPosts, avgEngagement: parseFloat(avgEngagement.toFixed(1)), avgReachPerPost, topPosts, weekly };
+      return {
+        totalReach, totalPosts, avgReachPerPost, topPosts, weeks, isPartialReach,
+        avgEngagement: parseFloat(avgEngagement.toFixed(1)),
+        days: weeks.reduce((n, w) => n + w.days, 0),
+        inProgress: weeks.some(w => w.inProgress),
+      };
     }
 
     const [dataA, dataB] = await Promise.all([
@@ -486,46 +457,7 @@ app.get('/api/trends/compare', async (req, res) => {
       fetchPeriodData('B', startB, endB),
     ]);
 
-    function calcDeltaObj(curr, prev) {
-      if (prev === 0) return { value: curr > 0 ? 999 : 0, direction: curr > 0 ? 'up' : 'flat' };
-      const pct = ((curr - prev) / Math.abs(prev)) * 100;
-      return { value: parseFloat(pct.toFixed(1)), direction: pct > 0.5 ? 'up' : pct < -0.5 ? 'down' : 'flat' };
-    }
-
-    const maxWeeks = Math.max(dataA.weekly.labels.length, dataB.weekly.labels.length);
-    const weekLabels = [];
-    for (let i = 0; i < maxWeeks; i++) weekLabels.push(`第${i + 1}週`);
-
-    stream.finish({
-      success: true,
-      periodA: {
-        label: `${startA} — ${endA}`,
-        totalReach: dataA.totalReach,
-        avgEngagement: dataA.avgEngagement,
-        totalPosts: dataA.totalPosts,
-        avgReachPerPost: dataA.avgReachPerPost,
-        topPosts: dataA.topPosts,
-      },
-      periodB: {
-        label: `${startB} — ${endB}`,
-        totalReach: dataB.totalReach,
-        avgEngagement: dataB.avgEngagement,
-        totalPosts: dataB.totalPosts,
-        avgReachPerPost: dataB.avgReachPerPost,
-        topPosts: dataB.topPosts,
-      },
-      delta: {
-        reach: calcDeltaObj(dataB.totalReach, dataA.totalReach),
-        engagement: calcDeltaObj(dataB.avgEngagement, dataA.avgEngagement),
-        posts: calcDeltaObj(dataB.totalPosts, dataA.totalPosts),
-        avgReachPerPost: calcDeltaObj(dataB.avgReachPerPost, dataA.avgReachPerPost),
-      },
-      weeklyBreakdown: {
-        labels: weekLabels,
-        periodA: { reach: padArray(dataA.weekly.reach, maxWeeks), engagement: padArray(dataA.weekly.engagement, maxWeeks) },
-        periodB: { reach: padArray(dataB.weekly.reach, maxWeeks), engagement: padArray(dataB.weekly.engagement, maxWeeks) },
-      },
-    });
+    stream.finish({ success: true, periodA: dataA, periodB: dataB });
   } catch (err) {
     console.error('[Compare API] 錯誤:', err.message);
     const body = { success: false, message: describeError(err).message };
