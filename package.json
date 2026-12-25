@@ -8,7 +8,8 @@
     "fetch": "node index.js --fetch-only",
     "report": "node index.js --report-only",
     "web": "node server.js",
-    "cli": "node index.js"
+    "cli": "node index.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

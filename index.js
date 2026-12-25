@@ -18,6 +18,7 @@ const DataAnalyzer = require('./src/data-analyzer');
 const ReportGenerator = require('./src/report-generator');
 const { exportToExcel } = require('./src/excel-export');
 const { analyzeComments } = require('./src/comment-analyzer');
+const { monthRange } = require('./src/period-utils');
 
 // ===== 設定 =====
 const CONFIG = {
@@ -89,7 +90,8 @@ async function main() {
       apiVersion: CONFIG.apiVersion,
     });
 
-    const rawData = await fbApi.fetchAllData(year, month);
+    const { start, end } = monthRange(year, month);
+    const rawData = await fbApi.fetchAllData(start, end);
     if (rawData.pageInfo) rawData.pageInfo.name = CONFIG.brandName;
 
     if (rawData.posts.length === 0) {

@@ -8,7 +8,7 @@
 
 - ✅ **自動抓取** — 透過 Meta Graph API 串接粉專，自動取得貼文數據
 - ✅ **追蹤數抓取** — 自動取得粉專追蹤人數
-- ✅ **指定月份** — 支援抓取任意月份的數據
+- ✅ **指定期間** — 預設上個月，可快選本月至今、上一季或自訂日期；日期一律以台灣時間計算
 - ✅ **數據分析** — 自動計算 KPI、互動率、主題分析、素材型式分析
 - ✅ **HTML 報告** — 生成符合品牌規範的精美互動式報告
 - ✅ **Excel 匯出** — 同步匯出 Excel 檔案供備份或其他用途
@@ -76,9 +76,13 @@ node index.js --month 2026-03 --fetch-only
 
 | 檔案 | 說明 |
 |------|------|
-| `{品牌名}_YYYY-MM_社群成果分析報告.html` | 完整 HTML 分析報告 |
-| `{品牌名}_YYYY-MM_貼文數據.xlsx` | Excel 原始數據（供進階分析） |
-| `{品牌名}_YYYY-MM_簡報報告.pptx` | 品牌視覺 PPTX 簡報（匯報用） |
+| `{品牌名}_{起日}_to_{迄日}_社群成果分析報告.html` | 完整 HTML 分析報告 |
+| `{品牌名}_{起日}_to_{迄日}_貼文數據.xlsx` | Excel 原始數據（供進階分析） |
+| `{品牌名}_{起日}_to_{迄日}_簡報報告.pptx` | 品牌視覺 PPTX 簡報（匯報用） |
+| `{品牌代號}_{起日}_{迄日}_analysis.json` | 產生報告時的完整分析，供「歷史報告」補產 Excel／PPTX |
+| `{品牌代號}_{起日}_{迄日}_metrics.json` | 趨勢與比較頁的數據快取；期間未結束時只保留一小時 |
+
+> 請勿刪除 `_analysis.json`，否則該期間的 Excel 與 PPTX 無法補產，只能重新產生報告。
 
 ---
 
@@ -145,6 +149,10 @@ social/
 ├── src/
 │   ├── fb-api.js             # Facebook Graph API 串接
 │   ├── data-analyzer.js      # 數據分析引擎
+│   ├── period-utils.js       # 台灣時區的日期邊界與月份計算
+│   ├── analysis-cache.js     # 分析結果快取與有效期限
+│   ├── report-library.js     # 歷史報告分組
+│   ├── progress-stream.js    # 長時間工作的進度回報
 │   ├── report-generator.js   # HTML 報告生成器
 │   ├── excel-export.js       # Excel 匯出模組
 │   └── pptx-builder.js       # PPTX 簡報生成模組

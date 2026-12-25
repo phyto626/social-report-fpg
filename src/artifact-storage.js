@@ -46,8 +46,14 @@ async function readArtifact(outputDir, name) {
 async function listArtifacts(outputDir) {
   if (isBlobEnabled) {
     const { list } = require('@vercel/blob');
-    const result = await list({ prefix: 'artifacts/', limit: 1000 });
-    return result.blobs.map(blob => ({
+    const blobs = [];
+    let cursor;
+    do {
+      const page = await list({ prefix: 'artifacts/', limit: 1000, cursor });
+      blobs.push(...page.blobs);
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    return blobs.map(blob => ({
       name: blob.pathname.slice('artifacts/'.length),
       url: `/api/output/${encodeURIComponent(blob.pathname.slice('artifacts/'.length))}`,
       time: new Date(blob.uploadedAt).getTime(),
@@ -64,7 +70,9 @@ async function listArtifacts(outputDir) {
 async function readArtifactDetails(outputDir, name) {
   if (!isBlobEnabled) {
     const content = await readArtifact(outputDir, name);
-    return content ? { content, contentType: contentTypeFor(name) } : null;
+    if (!content) return null;
+    const stats = await fs.stat(path.join(outputDir, name));
+    return { content, contentType: contentTypeFor(name), time: stats.mtimeMs };
   }
 
   const { get } = require('@vercel/blob');
@@ -73,6 +81,7 @@ async function readArtifactDetails(outputDir, name) {
   return {
     content: Buffer.from(await new Response(result.stream).arrayBuffer()),
     contentType: result.blob.contentType,
+    time: new Date(result.blob.uploadedAt).getTime(),
   };
 }
 

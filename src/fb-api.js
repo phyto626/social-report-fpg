@@ -3,6 +3,7 @@
  * 負責與 Meta Graph API 溝通，抓取粉專貼文數據
  */
 const axios = require('axios');
+const { TIME_ZONE, dayStart, dayEnd } = require('./period-utils');
 
 class FacebookAPI {
   constructor(config) {
@@ -16,6 +17,9 @@ class FacebookAPI {
       timeout: 120000,
       params: { access_token: this.accessToken },
     });
+
+    // 進度回報（由 fetchAllData 設定）
+    this.onProgress = () => {};
 
     // 用於速率限制
     this.requestCount = 0;
@@ -46,6 +50,7 @@ class FacebookAPI {
           // 速率限制處理
           if (fbError.code === 4 || fbError.code === 32) {
             console.log('⏳ API 速率限制，等待 60 秒後重試...');
+            this.onProgress({ note: 'Facebook 限制抓取速度，等待 60 秒後自動繼續' });
             await this.sleep(60000);
             return this.request(url, params);
           }
@@ -88,12 +93,12 @@ class FacebookAPI {
    */
   async getPostsByDateRange(startStr, endStr) {
     // 計算起始與結束 Unix 時間戳
-    const startDate = new Date(startStr + "T00:00:00");
-    const endDate = new Date(endStr + "T23:59:59");
+    const startDate = dayStart(startStr);
+    const endDate = dayEnd(endStr);
     const since = Math.floor(startDate.getTime() / 1000);
     const until = Math.floor(endDate.getTime() / 1000);
 
-    console.log(`📅 抓取期間：${startDate.toLocaleDateString('zh-TW')} ～ ${endDate.toLocaleDateString('zh-TW')}`);
+    console.log(`📅 抓取期間：${startDate.toLocaleDateString('zh-TW', { timeZone: TIME_ZONE })} ～ ${endDate.toLocaleDateString('zh-TW', { timeZone: TIME_ZONE })}`);
 
     const fields = [
       'message',
@@ -169,8 +174,10 @@ class FacebookAPI {
 
   /**
    * 完整抓取流程：粉專資訊 + 所有貼文 + 各貼文觸及數據
+   * @param {(p: {current?: number, total?: number, note?: string}) => void} [onProgress]
    */
-  async fetchAllData(startStr, endStr) {
+  async fetchAllData(startStr, endStr, onProgress) {
+    if (onProgress) this.onProgress = onProgress;
     console.log('\n🚀 開始抓取 Facebook 粉專數據...\n');
     console.log('='.repeat(50));
 
@@ -203,6 +210,7 @@ class FacebookAPI {
       // 解析貼文數據
       const parsedPost = this.parsePost(post, reach);
       posts.push(parsedPost);
+      this.onProgress({ current: i + 1, total: rawPosts.length });
 
       // 清除進度行並顯示結果
       if (process.stdout.isTTY && process.stdout.clearLine) {
