@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { dayStart, dayEnd, todayYMD, recentMonths } = require('../src/period-utils');
-const { isUsable, cacheFileName } = require('../src/analysis-cache');
+const { isUsable, cacheFileName, summarizeComparison } = require('../src/analysis-cache');
 const { groupReports } = require('../src/report-library');
 const { exportToExcel } = require('../src/excel-export');
 
@@ -69,4 +69,19 @@ test('歷史報告依品牌與期間分組', () => {
   assert.equal(groups[0].files.pptx, null, '比報告舊的簡報要重新補產');
   assert.equal(groups[1].canRebuild, false);
   assert.equal(others.length, 1);
+});
+
+test('不能公平比較時，不給增減百分比並說明原因', () => {
+  const make = (opts, reachDeltaPct = -60) => ({
+    ...analysis('2026-12-01T00:00:00Z', opts), prevPeriod: { type: 'month', label: '10月', reachDeltaPct },
+  });
+  const after = Date.parse('2026-12-02T00:00:00Z');
+  const check = (a, now = after) => {
+    const { reachDeltaPct, blockedBy } = summarizeComparison(a, '2026-11-30', now);
+    return [reachDeltaPct, blockedBy];
+  };
+  assert.deepEqual(check(make({})), [-60, null]);
+  assert.deepEqual(check(make({}), Date.parse('2026-11-20T00:00:00Z')), [null, 'in-progress']);
+  assert.deepEqual(check(make({ posts: 10, zero: 6 })), [null, 'current']);
+  assert.deepEqual(check(make({}, null)), [null, 'previous']);
 });

@@ -35,6 +35,19 @@ function isUsable(analysis, fileTime, endDate, now = Date.now()) {
   return now - capturedAt < PROVISIONAL_TTL_MS;
 }
 
+/**
+ * 畫面上「比上一期」要顯示什麼。不能公平比較時 reachDeltaPct 為 null，並附上原因：
+ * 期間還沒結束、本期有太多貼文缺觸及、上一期資料不足
+ */
+function summarizeComparison(analysis, endDate, now = Date.now()) {
+  const { type, label, reachDeltaPct } = analysis.prevPeriod;
+  let blockedBy = null;
+  if (now <= dayEnd(endDate).getTime()) blockedBy = 'in-progress';
+  else if (!isReliable(analysis)) blockedBy = 'current';
+  else if (reachDeltaPct == null) blockedBy = 'previous';
+  return { type, label, reachDeltaPct: blockedBy ? null : reachDeltaPct, blockedBy };
+}
+
 async function read(outputDir, name) {
   try {
     const file = await readArtifactDetails(outputDir, name);
@@ -70,6 +83,6 @@ async function saveAnalysis(outputDir, brandKey, startDate, endDate, analysis, k
 }
 
 module.exports = {
-  PROVISIONAL_TTL_MS, cacheFileName, isReliable, isUsable,
+  PROVISIONAL_TTL_MS, cacheFileName, isReliable, isUsable, summarizeComparison,
   loadReportAnalysis, loadUsableAnalysis, saveAnalysis,
 };

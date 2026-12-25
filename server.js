@@ -13,7 +13,7 @@ const { analyzeComments } = require('./src/comment-analyzer');
 const { analyzeInsights } = require('./src/insight-analyzer');
 const { getPreviousPeriod, dayStart, dayEnd, monthRange, recentMonths } = require('./src/period-utils');
 const { isVercel, isBlobEnabled, saveArtifact, readArtifactDetails, listArtifacts } = require('./src/artifact-storage');
-const { isReliable, loadReportAnalysis, loadUsableAnalysis, saveAnalysis } = require('./src/analysis-cache');
+const { isReliable, loadReportAnalysis, loadUsableAnalysis, saveAnalysis, summarizeComparison } = require('./src/analysis-cache');
 const { groupReports } = require('./src/report-library');
 const { openProgressStream } = require('./src/progress-stream');
 
@@ -157,7 +157,9 @@ app.get('/api/reports', async (req, res) => {
 // Cache for generated reports data so PPTX can access full data without re-fetching
 const reportDataCache = {};
 
-const GENERATE_STEPS = ['抓取貼文與觸及', '抓取上一期對照', 'AI 分析留言', 'AI 歸納內容特徵', '輸出報告檔案'];
+// 步驟代號，顯示名稱與圖示由前端決定
+const GENERATE_STEPS = ['fetch', 'previous', 'comments', 'insights', 'files'];
+const AI_STEPS = ['comments', 'insights'];
 
 app.post('/api/generate', async (req, res) => {
   const { startDate, endDate, brand, selectedSections } = req.body || {};
@@ -175,16 +177,17 @@ app.post('/api/generate', async (req, res) => {
 
   const geminiApiKey = process.env.GEMINI_API_KEY;
   const stream = openProgressStream(req, res);
-  const reportStep = (step, detail = {}) => stream.progress({
-    steps: GENERATE_STEPS, step, skipped: geminiApiKey ? [] : [2, 3], ...detail,
-  });
+  const steps = GENERATE_STEPS.filter(s => geminiApiKey || !AI_STEPS.includes(s));
+  // 數字一算好就跟著進度送出，讓使用者不必等 AI 分析跑完
+  const ready = {};
+  const reportStep = (step, detail = {}) => stream.progress({ steps, step, ...ready, ...detail });
 
   try {
     console.log(`[Web API] 品牌：${brandConfig.name} | 開始抓取 ${startDate} ~ ${endDate} 數據...`);
 
-    reportStep(0);
+    reportStep('fetch');
     const { rawData, analysis: analysisResult } = await fetchAnalysis(
-      brandKey, startDate, endDate, detail => reportStep(0, detail)
+      brandKey, startDate, endDate, detail => reportStep('fetch', detail)
     );
 
     if (rawData.posts.length === 0) {
@@ -192,22 +195,24 @@ app.post('/api/generate', async (req, res) => {
     }
 
     // 上一期觸及（選整月 → 上個月；其他區間 → 前一個等長區間）
-    reportStep(1);
+    ready.kpi = analysisResult.kpi;
+    reportStep('previous');
     analysisResult.prevPeriod = await buildPrevPeriodSummary(
-      brandKey, startDate, endDate, analysisResult.kpi, detail => reportStep(1, detail)
+      brandKey, startDate, endDate, analysisResult.kpi, detail => reportStep('previous', detail)
     );
+    ready.prevPeriod = summarizeComparison(analysisResult, endDate);
 
     if (geminiApiKey) {
       // AI 留言分析（Gemini）
       console.log('[Web API] 正在進行 AI 留言分析...');
-      reportStep(2);
+      reportStep('comments');
       analysisResult.commentInsights = await analyzeComments(
         analysisResult.posts, brandConfig.name, { geminiApiKey }
       );
 
       // AI 內容特徵分析（Gemini）
       console.log('[Web API] 正在進行 AI 內容特徵分析...');
-      reportStep(3);
+      reportStep('insights');
       analysisResult.aiInsights = await analyzeInsights(
         analysisResult.posts, brandConfig.name, brandKey, { geminiApiKey }
       );
@@ -217,7 +222,7 @@ app.post('/api/generate', async (req, res) => {
       analysisResult.aiInsights = null;
     }
 
-    reportStep(4);
+    reportStep('files');
     // 保留完整分析結果，供後續產出簡報、補產檔案
     reportDataCache[`${brandKey}_${startDate}_${endDate}`] = analysisResult;
     await saveAnalysis(outputDir, brandKey, startDate, endDate, analysisResult, 'analysis');
@@ -234,6 +239,7 @@ app.post('/api/generate', async (req, res) => {
       reportUrl,
       excelUrl,
       kpi: analysisResult.kpi,
+      prevPeriod: ready.prevPeriod,
       brandName: brandConfig.name,
     });
   } catch (err) {

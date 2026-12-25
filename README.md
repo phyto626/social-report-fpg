@@ -13,6 +13,7 @@
 - ✅ **HTML 報告** — 生成符合品牌規範的精美互動式報告
 - ✅ **Excel 匯出** — 同步匯出 Excel 檔案供備份或其他用途
 - ✅ **PPTX 匯出** — 一鍵生成符合品牌視覺的簡報報告，方便直接匯報
+- ✅ **趨勢總覽** — 本期與上一期疊在同一張圖，並自動寫出最近一個完整月份的一句話結論
 - ✅ **自動洞察** — 基於數據生成受歡迎內容特徵、優化建議、活動策略
 
 ---
@@ -156,6 +157,10 @@ social/
 │   ├── report-generator.js   # HTML 報告生成器
 │   ├── excel-export.js       # Excel 匯出模組
 │   └── pptx-builder.js       # PPTX 簡報生成模組
+├── public/
+│   ├── index.html            # Web 介面
+│   ├── date-ranges.js        # 日期快選與比較區間
+│   └── trend-insights.js     # 趨勢圖的一句話結論
 ├── output/                   # 報告輸出目錄
 └── README.md                 # 本文件
 ```
