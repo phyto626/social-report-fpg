@@ -9,6 +9,7 @@ const DataAnalyzer = require('./src/data-analyzer');
 const ReportGenerator = require('./src/report-generator');
 const { exportToExcel } = require('./src/excel-export');
 const PptxBuilder = require('./src/pptx-builder');
+const { loadPostImages } = require('./src/post-images');
 const { analyzeComments } = require('./src/comment-analyzer');
 const { analyzeInsights } = require('./src/insight-analyzer');
 const { getPreviousPeriod, monthRange, recentMonths } = require('./src/period-utils');
@@ -74,16 +75,17 @@ async function getPeriodAnalysis(brandKey, startDate, endDate, onProgress) {
   return inFlightFetches.get(key);
 }
 
+const createFbApi = ({ pageId, accessToken }) => new FacebookAPI({
+  pageId,
+  accessToken,
+  apiVersion: process.env.FB_API_VERSION || 'v21.0',
+});
+
 async function fetchAnalysis(brandKey, startDate, endDate, onProgress) {
   const brandConfig = BRANDS[brandKey];
   console.log(`[Meta] ${brandConfig.name} ${startDate}~${endDate} → 從 Meta API 抓取...`);
   const fetchedAt = new Date().toISOString();
-  const fbApi = new FacebookAPI({
-    pageId: brandConfig.pageId,
-    accessToken: brandConfig.accessToken,
-    apiVersion: process.env.FB_API_VERSION || 'v21.0',
-  });
-  const rawData = await fbApi.fetchAllData(startDate, endDate, onProgress);
+  const rawData = await createFbApi(brandConfig).fetchAllData(startDate, endDate, onProgress);
   if (rawData.pageInfo) rawData.pageInfo.name = brandConfig.name;
   const analysis = { ...new DataAnalyzer(rawData, brandKey).analyze(), fetchedAt };
   return { rawData, analysis };
@@ -318,7 +320,8 @@ app.post('/api/generate-pptx', async (req, res) => {
     const pptxName = `${brandConfig.name}_${startDate}_to_${endDate}_簡報報告.pptx`;
     const outputPath = path.join(outputDir, pptxName);
 
-    const builder = new PptxBuilder();
+    const fbApi = createFbApi(brandConfig);
+    const builder = new PptxBuilder({ loadImages: (posts) => loadPostImages(posts, (id) => fbApi.getPictureUrl(id)) });
     await builder.generate(analysisResult, outputPath);
     const pptxUrl = await saveArtifact(outputDir, pptxName, await fs.promises.readFile(outputPath), 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
 

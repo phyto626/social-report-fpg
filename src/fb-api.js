@@ -86,6 +86,12 @@ class FacebookAPI {
     };
   }
 
+  /** 重新取得單篇貼文的圖片網址（舊網址幾天後會失效）；不重試，避免拖慢簡報產出 */
+  async getPictureUrl(postId) {
+    const { data } = await this.client.get(`/${postId}`, { params: { fields: 'full_picture' }, timeout: 8000 });
+    return data.full_picture || '';
+  }
+
   /**
    * 取得指定期間的所有貼文
    * @param {string} startStr - 起始日期 (YYYY-MM-DD，選項)

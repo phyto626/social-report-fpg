@@ -156,6 +156,7 @@ social/
 │   ├── report-content.js     # 報告的文字與數字（HTML、PPTX 共用）
 │   ├── content-patterns.js   # 沒有 AI 時的內容特徵比較
 │   ├── plan-template.js      # 活動方向的節慶範本
+│   ├── post-images.js        # 下載簡報要放的貼文圖片
 │   ├── period-utils.js       # 台灣時區的日期邊界與月份計算
 │   ├── analysis-cache.js     # 分析結果快取與有效期限
 │   ├── period-comparison.js  # 「比上一期」的判斷（畫面、HTML、PPTX 共用）
@@ -180,7 +181,12 @@ social/
 
 ### 品牌配色
 
-每個品牌一個主色，HTML 與 PPTX 共用，在 `src/report-content.js` 的 `BRAND_COLORS` 修改（ECOCO `#060E9F`、台塑便利家 `#0057B7`）。
+- **HTML 報告**：每個品牌一個主色，在 `src/report-content.js` 的 `BRAND_COLORS` 修改。
+- **PPTX 簡報**：依品牌規範配色，在 `src/pptx-builder.js` 的 `BRANDS` 修改。ECOCO 用藍 `#060E9F`、橘 `#FF5000`、黃 `#FFCE00`；台塑便利家用主色 `#0057B7` 與輔助色 `#D4EAED`。
+
+顏色與字型（Noto Sans TC）寫在簡報的佈景主題裡，下載後也能在 PowerPoint 的「設計 > 變化」整份更換。
+
+簡報會放互動率最高與觸及前三名的貼文圖片。Facebook 的圖片網址幾天後會失效，系統會用貼文編號換新網址；仍抓不到時改放貼文內文。
 
 ### API 版本
 

@@ -62,6 +62,7 @@ function postName(post) {
 const toRow = (post) => ({
   id: post.id,
   name: postName(post),
+  picture: post.picture || '',
   url: /^https?:\/\//.test(post.permalink || '') ? post.permalink : '',
   date: monthDay(post.createdTime),
   mediaType: post.mediaType,
@@ -148,14 +149,23 @@ function mediaTypes(rows) {
       count: list.length,
       avgReach: measured.length ? reach / measured.length : null,
       rate: reach ? sum(measured, (r) => r.engagement) / reach : null,
+      enough: measured.length >= MIN_GROUP,
     };
   }).sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
 }
 
+function mediaHeading(types, total) {
+  if (types.length < 2) return `本期素材都是${types[0]?.type || '同一種'}`;
+  const enough = types.filter((t) => t.enough);
+  if (enough.length >= 2) return `${enough[0] === types[0] ? '' : `有 ${MIN_GROUP} 篇以上的素材裡，`}${enough[0].type}的互動率最高`;
+  const most = [...types].sort((a, b) => b.count - a.count)[0];
+  return most.count > total / 2 ? `${total} 篇裡有 ${most.count} 篇是${most.type}` : '素材型式';
+}
+
 function mediaNote(types) {
-  const thin = types.filter((t) => t.count < MIN_GROUP).map((t) => t.type);
+  const thin = types.filter((t) => !t.enough);
   if (types.length < 2) return '本期只有一種素材型式，無法比較。';
-  return thin.length ? `${thin.join('、')}不到 ${MIN_GROUP} 篇，互動率容易被單篇影響，先不下結論。` : '';
+  return thin.length ? `${thin.map((t) => t.type).join('、')}${thin.some((t) => t.count >= MIN_GROUP) ? '有觸及數字的' : ''}不到 ${MIN_GROUP} 篇，互動率容易被單篇影響，先不下結論。` : '';
 }
 
 // ===== 內容特徵 =====
@@ -165,6 +175,7 @@ function contentInsights(analysis, rows) {
   if (ai?.source === 'gemini' && ai.insights?.length) {
     return {
       kind: 'ai',
+      heading: `互動率較高的貼文，常見這 ${Math.min(ai.insights.length, 4)} 個特徵`,
       note: '由 AI 比較互動率前三分之一與其餘貼文後歸納，採用前請先看過參考貼文。',
       items: ai.insights.slice(0, 4).map((item) => ({
         label: item.label || '',
@@ -177,10 +188,11 @@ function contentInsights(analysis, rows) {
   }
   const { postCount, patterns } = findContentPatterns(analysis.posts);
   if (patterns.length === 0) {
-    return { kind: 'none', note: `比較本期 ${postCount} 篇貼文的寫法，沒有找到差距明顯、篇數也足夠的特徵。`, items: [] };
+    return { kind: 'none', heading: SECTIONS.insights, note: `比較本期 ${postCount} 篇貼文的寫法，沒有找到差距明顯、篇數也足夠的特徵。`, items: [] };
   }
   return {
     kind: 'compare',
+    heading: `有 ${patterns.length} 種寫法，互動率差了兩成以上`,
     note: `比較本期 ${postCount} 篇貼文，數字是單篇互動率的中位數。這是同時出現的現象，不代表原因。`,
     items: patterns,
   };
@@ -196,8 +208,10 @@ function commentInsights(analysis) {
     // AI 可能改寫留言；只引用原文裡真的找得到的句子
     const originals = analysis.posts.flatMap((p) => p.commentsList || []).map((c) => plain(c.message || ''));
     const isOriginal = (quote) => plain(quote).length > 0 && originals.some((text) => text.includes(plain(quote)));
+    const [most] = [...ci.categories].sort((a, b) => (b.percentage || 0) - (a.percentage || 0));
     return {
       kind: 'ai',
+      heading: most.percentage ? `留言最常談「${most.category}」，約佔 ${most.percentage}%` : SECTIONS.comments,
       note: `由 AI 分類 ${num(ci.totalValid)} 則有效留言（原始 ${num(ci.totalRaw)} 則，已排除純表情、過短與品牌自己的回覆），比例為估計值。`,
       items: ci.categories.map((c) => ({
         name: c.category || '',
@@ -211,7 +225,7 @@ function commentInsights(analysis) {
   const note = ci?.source === 'insufficient'
     ? `有效留言只有 ${ci.totalValid} 則（原始 ${ci.totalRaw} 則），數量太少，沒有分類。`
     : `本期共有 ${num(sum(analysis.posts, (p) => p.comments || 0))} 則留言（含品牌自己的回覆），內容未經分析。`;
-  return { kind: 'none', note, items: [], summary: '' };
+  return { kind: 'none', heading: SECTIONS.comments, note, items: [], summary: '' };
 }
 
 // ===== 組合 =====
@@ -230,17 +244,23 @@ function buildReportContent(analysis, selected = analysis.sections) {
   const reach = reachDistribution(rows);
   const topPost = ranked[0]?.rate == null ? null : ranked[0];
   const media = mediaTypes(rows);
+  const asOf = progress === 'in-progress' ? `截至 ${monthDay(analysis.fetchedAt || new Date().toISOString())}` : '';
+  const timesOverall = topPost && kpi.overallEngagementRate > 0 ? topPost.rate / kpi.overallEngagementRate : 0;
 
   return {
     brandName,
+    brandKey,
     color: BRAND_COLORS[brandKey],
-    title: `${period}${/\d$/.test(period) ? ' ' : ''}社群成果報告${progress === 'in-progress' ? `（截至 ${monthDay(analysis.fetchedAt || new Date().toISOString())}）` : ''}`,
+    title: `${period}${/\d$/.test(period) ? ' ' : ''}社群成果報告${asOf && `（${asOf}）`}`,
+    period,
+    asOf,
     capturedAt: analysis.fetchedAt ? dateTime(analysis.fetchedAt) : '',
     sections: normalizeSections(selected),
     summary: {
       ...summarize(analysis, comparison, reach),
       notes: dataNotes(analysis, progress),
     },
+    totals: { reach: kpi.totalReach, previousReach: comparison?.previousReach ?? null, rate: kpi.overallEngagementRate },
     kpis: [
       { label: '累計觸及', value: num(kpi.totalReach), previous: previousReach(comparison) },
       { label: '整體互動率', value: percent(kpi.overallEngagementRate) },
@@ -248,9 +268,13 @@ function buildReportContent(analysis, selected = analysis.sections) {
       { label: '貼文篇數', value: num(kpi.totalPosts) },
       { label: '追蹤人數', value: num(kpi.followersCount) },
     ],
-    topPost: topPost && { ...topPost, message: (analysis.posts.find((p) => p.id === topPost.id).message || '').trim().replace(/\n\s*\n+/g, '\n') },
+    topPost: topPost && {
+      ...topPost,
+      heading: timesOverall >= 1.5 ? `互動率最高的貼文，是整體的 ${timesOverall.toFixed(1)} 倍` : SECTIONS.topPost,
+      message: (analysis.posts.find((p) => p.id === topPost.id).message || '').trim().replace(/\n\s*\n+/g, '\n'),
+    },
     reach,
-    media: { types: media, note: mediaNote(media) },
+    media: { types: media, heading: mediaHeading(media, rows.length), note: mediaNote(media) },
     posts: ranked,
     insights: contentInsights(analysis, rows),
     comments: commentInsights(analysis),

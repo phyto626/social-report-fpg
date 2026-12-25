@@ -7,6 +7,7 @@ const JSZip = require('jszip');
 const DataAnalyzer = require('../src/data-analyzer');
 const ReportGenerator = require('../src/report-generator');
 const PptxBuilder = require('../src/pptx-builder');
+const { loadPostImages, readImage } = require('../src/post-images');
 const { buildReportContent, normalizeSections, describeAiGaps } = require('../src/report-content');
 const { buildPlanTemplate } = require('../src/plan-template');
 const { findContentPatterns } = require('../src/content-patterns');
@@ -19,6 +20,14 @@ const analysis = (posts, extra = {}) => ({
   ...new DataAnalyzer({ pageInfo: { name: '台塑便利家', followersCount: 100 }, posts, startDate: '2026-11-01', endDate: '2026-11-30' }, 'fpg').analyze(),
   fetchedAt: '2026-12-02T04:00:00Z', commentInsights: null, aiInsights: null, ...extra,
 });
+/** 只有檔頭的 PNG，夠用來測試尺寸判斷 */
+const png = (w, h) => {
+  const buffer = Buffer.alloc(33);
+  Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(buffer);
+  buffer.writeUInt32BE(w, 16);
+  buffer.writeUInt32BE(h, 20);
+  return buffer;
+};
 const ten = (extra) => Array.from({ length: 10 }, (_, i) => post(i, extra?.(i)));
 const html = (a) => new ReportGenerator(a).generate();
 
@@ -37,7 +46,7 @@ test('留言沒有分析成功時，只寫留言數，不放範例', () => {
   const count = '本期共有 20 則留言（含品牌自己的回覆），內容未經分析。';
   for (const commentInsights of [null, { source: 'error', totalRaw: 9, totalValid: 5, summary: '請確認 GEMINI_API_KEY 是否正確' }, { source: 'gemini', categories: [] }]) {
     const { comments } = buildReportContent(analysis(ten(), { commentInsights }));
-    assert.deepEqual(comments, { kind: 'none', note: count, items: [], summary: '' });
+    assert.deepEqual(comments, { kind: 'none', heading: '留言洞察', note: count, items: [], summary: '' });
     assert.ok(!html(analysis(ten(), { commentInsights })).includes('GEMINI'));
   }
   const few = buildReportContent(analysis(ten(), { commentInsights: { source: 'insufficient', totalRaw: 6, totalValid: 2 } }));
@@ -127,6 +136,64 @@ test('貼文名稱用內文第一句，排名把缺觸及的放最後，內容�
   const page = html(a);
   assert.ok(page.includes('&lt;b&gt;開站&lt;/b&gt; &amp; 好禮'));
   assert.ok(!page.includes('<b>開站') && !page.includes('javascript:'));
+});
+
+test('PPTX 標題寫出結論，篇數不足或沒有明顯多數時不下結論', () => {
+  const heading = (types, extra) => {
+    const { media, topPost } = buildReportContent(analysis(types.map((mediaType, i) => post(i, { mediaType, ...extra?.(i) }))));
+    return [media.heading, topPost.heading];
+  };
+  assert.equal(heading(['照片', '照片', '照片'])[0], '本期素材都是照片');
+  assert.equal(heading(['照片', '影片', '相簿'])[0], '素材型式');
+  assert.equal(heading(['照片', '照片', '照片', '影片'])[0], '4 篇裡有 3 篇是照片');
+  const mixed = ['照片', '照片', '照片', '影片', '影片', '影片', '連結'];
+  assert.equal(heading(mixed, (i) => ({ totalEngagement: i < 3 ? 30 : 10 }))[0], '照片的互動率最高');
+  assert.equal(heading(mixed, (i) => ({ totalEngagement: i === 6 ? 90 : i < 3 ? 30 : 10 }))[0], '有 3 篇以上的素材裡，照片的互動率最高');
+  assert.equal(heading(['照片', '照片'])[1], '互動率最高的貼文');
+  assert.equal(heading(['照片', '照片', '照片'], (i) => ({ totalEngagement: i ? 10 : 40 }))[1], '互動率最高的貼文，是整體的 2.0 倍');
+});
+
+test('PPTX 寫入品牌色與中文字型，並只放抓得到的貼文圖片', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'image-')), 'a.pptx');
+  const asked = [];
+  const data = `image/png;base64,${png(40, 20).toString('base64')}`;
+  const loadImages = async (posts) => {
+    asked.push(...posts.map((p) => p.id));
+    return new Map([[posts[0].id, { data, w: 40, h: 20 }]]);
+  };
+  const posts = ten((i) => ({ reach: 1000 + i * 100, totalEngagement: i === 0 ? 90 : 20 }));
+  await new PptxBuilder({ loadImages }).generate(analysis(posts), file);
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  assert.deepEqual(asked, ['0', '9', '8', '7'], '只要求互動率最高與觸及前三名的圖片');
+  assert.equal(Object.keys(zip.files).filter((n) => /^ppt\/media\/.*\.png$/.test(n)).length, 1);
+  assert.deepEqual(Object.keys(zip.files).filter((n) => n.endsWith('/')), []);
+  const theme = await zip.file('ppt/theme/theme1.xml').async('string');
+  assert.match(theme, /<a:accent1><a:srgbClr val="0057B7"\/>/);
+  assert.match(theme, /<a:ea typeface="Noto Sans TC"\/>/);
+});
+
+test('貼文圖片網址失效時換新的再試，仍抓不到就略過', async () => {
+  const good = png(40, 20);
+  const get = async (url) => {
+    if (url.includes('expired')) throw new Error('403');
+    return { data: url.includes('html') ? Buffer.from('<html></html>') : good };
+  };
+  const host = 'https://scontent.xx.fbcdn.net';
+  const images = await loadPostImages([
+    { id: 'ok', picture: `${host}/a.png` },
+    { id: 'old', picture: `${host}/expired.png` },
+    { id: 'gone', picture: `${host}/expired.png` },
+    { id: 'page', picture: `${host}/html` },
+    { id: 'elsewhere', picture: 'https://example.com/a.png' },
+    { id: 'none', picture: '' },
+  ], async (id) => {
+    if (id === 'gone') throw new Error('貼文已刪除');
+    return id === 'old' ? `${host}/new.png` : '';
+  }, get);
+  assert.deepEqual([...images.keys()], ['ok', 'old']);
+  assert.deepEqual([images.get('ok').w, images.get('ok').h], [40, 20]);
+  const jpeg = Buffer.from('ffd8ffe000040000ffc0000b080276044003011100', 'hex');
+  assert.deepEqual(readImage(jpeg), { type: 'jpeg', w: 1088, h: 630 });
 });
 
 test('PPTX 截短文字時不會超過行數，也不會把表情符號切成一半', () => {
