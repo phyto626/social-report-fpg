@@ -73,4 +73,4 @@ function comparePreviousReach(analysis) {
   };
 }
 
-module.exports = { isReliable, missingReachRatio, comparePreviousReach };
+module.exports = { isReliable, missingReachRatio, comparePreviousReach, progressAtCapture };

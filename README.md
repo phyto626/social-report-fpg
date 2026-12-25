@@ -15,7 +15,7 @@
 - ✅ **PPTX 匯出** — 一鍵生成符合品牌視覺的簡報報告，方便直接匯報
 - ✅ **趨勢總覽** — 本期與上一期疊在同一張圖，並自動寫出最近一個完整月份的一句話結論
 - ✅ **期間比較** — 任選兩段期間，列出增減，並拆解觸及差距來自發文量還是單篇觸及
-- ✅ **自動洞察** — 基於數據生成受歡迎內容特徵、優化建議、活動策略
+- ✅ **自動洞察** — 第一屏先寫結論；內容特徵與留言洞察由 AI 歸納，沒有 AI 時改列算得出來的比較
 
 ---
 
@@ -90,17 +90,19 @@ node index.js --month 2026-03 --fetch-only
 
 ## 📊 報告內容
 
-報告包含以下區塊（依序）：
+HTML 與 PPTX 的文字和數字都來自 `src/report-content.js`，兩份檔案不會各說各話。產報時可以勾選要放哪些區塊，補產的 PPTX 會沿用同一組選擇。
 
-1. **頁首** — 品牌漸層標頭
-2. **KPI 概覽** — 貼文篇數、追蹤人數、觸及人數、平均互動
-3. **最高互動率貼文** — Highlight 區塊
-4. **內容表現分析** — 主題排名 + 素材型式分析（雙欄）
-5. **全貼文明細表** — 完整數據表格
-6. **受歡迎內容特徵** — 4 張洞察卡片
-7. **優化方向建議** — 3 張策略卡片
-8. **未來活動策略** — 規劃表格
-9. **頁尾** — 品牌資訊
+| 區塊 | 內容 |
+|------|------|
+| 結論與關鍵數字 | 觸及比上一期多或少、差在發文量還是單篇觸及；資料不完整時不比較，並寫明原因 |
+| 互動率最高的貼文 | 內文與四個數字 |
+| 觸及與素材型式 | 每篇貼文的觸及、前三名佔比，以及各素材型式的平均觸及與互動率 |
+| 貼文明細 | 依互動率排序；PPTX 只列前 8 名 |
+| 內容特徵 | 有 AI 時列 AI 歸納；沒有時比較「有／沒有」某種寫法的互動率，任一邊少於 3 篇或差距不到兩成就不下結論 |
+| 留言洞察 | 有 AI 時列分類、原文與貼文方向；沒有時只寫留言總數 |
+| 活動方向範本 | 預設不勾選。依節慶套用的固定句型，沒有參考本期數據 |
+
+AI 分析需要 `GEMINI_API_KEY`。沒有設定或呼叫失敗時，產報完成的畫面會說明原因，報告裡不會出現範例內容。
 
 ---
 
@@ -150,16 +152,19 @@ social/
 ├── template.pptx             # PPTX 匯出範本
 ├── src/
 │   ├── fb-api.js             # Facebook Graph API 串接
-│   ├── data-analyzer.js      # 數據分析引擎
+│   ├── data-analyzer.js      # 計算 KPI 與資料缺漏
+│   ├── report-content.js     # 報告的文字與數字（HTML、PPTX 共用）
+│   ├── content-patterns.js   # 沒有 AI 時的內容特徵比較
+│   ├── plan-template.js      # 活動方向的節慶範本
 │   ├── period-utils.js       # 台灣時區的日期邊界與月份計算
 │   ├── analysis-cache.js     # 分析結果快取與有效期限
 │   ├── period-comparison.js  # 「比上一期」的判斷（畫面、HTML、PPTX 共用）
 │   ├── weekly-breakdown.js   # 期間比較的每週數據，標示不滿 7 天的週
 │   ├── report-library.js     # 歷史報告分組
 │   ├── progress-stream.js    # 長時間工作的進度回報
-│   ├── report-generator.js   # HTML 報告生成器
+│   ├── report-generator.js   # HTML 報告排版
 │   ├── excel-export.js       # Excel 匯出模組
-│   └── pptx-builder.js       # PPTX 簡報生成模組
+│   └── pptx-builder.js       # PPTX 簡報排版
 ├── public/
 │   ├── index.html            # Web 介面
 │   ├── date-ranges.js        # 日期快選與比較區間
@@ -175,14 +180,7 @@ social/
 
 ### 品牌配色
 
-在 `src/report-generator.js` 中可自訂品牌色彩：
-
-```javascript
-// 主色系
-主色: #0057B7
-CTA色: #FFA000, #00A0BB, #5CBEB2
-輔助色: #D4EAED, #EFEFED, #FFFFFF
-```
+每個品牌一個主色，HTML 與 PPTX 共用，在 `src/report-content.js` 的 `BRAND_COLORS` 修改（ECOCO `#060E9F`、台塑便利家 `#0057B7`）。
 
 ### API 版本
 

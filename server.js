@@ -18,6 +18,7 @@ const { isReliable, missingReachRatio, comparePreviousReach } = require('./src/p
 const { groupReports } = require('./src/report-library');
 const { weeklyBreakdown } = require('./src/weekly-breakdown');
 const { openProgressStream } = require('./src/progress-stream');
+const { normalizeSections, describeAiGaps } = require('./src/report-content');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -224,11 +225,12 @@ app.post('/api/generate', async (req, res) => {
     }
 
     reportStep('files');
-    // 保留完整分析結果，供後續產出簡報、補產檔案
+    // 保留完整分析結果與區塊選擇，之後補產的簡報才會跟這份報告一致
+    analysisResult.sections = normalizeSections(selectedSections);
     reportDataCache[`${brandKey}_${startDate}_${endDate}`] = analysisResult;
     await saveAnalysis(outputDir, brandKey, startDate, endDate, analysisResult, 'analysis');
 
-    const html = new ReportGenerator(analysisResult, selectedSections).generate();
+    const html = new ReportGenerator(analysisResult).generate();
     const reportFileName = `${brandConfig.name}_${startDate}_to_${endDate}_社群成果分析報告.html`;
     const reportUrl = await saveArtifact(outputDir, reportFileName, html, 'text/html; charset=utf-8');
     const excelUrl = process.env.EXPORT_EXCEL !== 'false' ? await createExcel(analysisResult) : null;
@@ -242,6 +244,7 @@ app.post('/api/generate', async (req, res) => {
       kpi: analysisResult.kpi,
       prevPeriod: ready.prevPeriod,
       brandName: brandConfig.name,
+      aiGaps: describeAiGaps(analysisResult, Boolean(geminiApiKey)),
     });
   } catch (err) {
     console.error('[Web API] 發生錯誤:', err);

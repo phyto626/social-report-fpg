@@ -75,7 +75,7 @@ test('HTML 與 PPTX 檔案裡的文字和判斷一致', async () => {
   ];
   for (const [i, [analysis, expected, absent]] of cases.entries()) {
     const html = new ReportGenerator(analysis).generate();
-    const card = html.match(/<div class="kpi-sub">[\s\S]*?累|<div class="kpi-sub">[\s\S]*?<div class="kpi-card"/)[0];
+    const card = html.match(/<div class="kpi-sub">[\s\S]*?<div class="kpi-card"/)[0];
     const file = path.join(dir, `${i}.pptx`);
     await new PptxBuilder().generate(analysis, file);
     const zip = await JSZip.loadAsync(fs.readFileSync(file));

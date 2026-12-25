@@ -189,14 +189,15 @@
                 <section>
                     <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">3</span>選擇報告內容</h2>
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-                            <label class="check-row"><input type="checkbox" id="chkKpi" value="kpi" checked>KPI 概覽</label>
-                            <label class="check-row"><input type="checkbox" id="chkTopPost" value="topPost" checked>最高互動貼文</label>
-                            <label class="check-row"><input type="checkbox" id="chkContent" value="content" checked>內容表現分析</label>
-                            <label class="check-row"><input type="checkbox" id="chkPosts" value="posts" checked>全貼文表現明細表</label>
-                            <label class="check-row"><input type="checkbox" id="chkInsights" value="insights" checked>受歡迎內容特徵</label>
-                            <label class="check-row"><input type="checkbox" id="chkComments" value="comments" checked>留言洞察與建議</label>
-                            <label class="check-row"><input type="checkbox" id="chkPlan" value="plan" checked>活動策略規劃</label>
+                            <label class="check-row"><input type="checkbox" id="chkKpi" value="kpi" checked>結論與關鍵數字</label>
+                            <label class="check-row"><input type="checkbox" id="chkTopPost" value="topPost" checked>互動率最高的貼文</label>
+                            <label class="check-row"><input type="checkbox" id="chkContent" value="content" checked>觸及與素材型式</label>
+                            <label class="check-row"><input type="checkbox" id="chkPosts" value="posts" checked>貼文明細</label>
+                            <label class="check-row"><input type="checkbox" id="chkInsights" value="insights" checked>內容特徵</label>
+                            <label class="check-row"><input type="checkbox" id="chkComments" value="comments" checked>留言洞察</label>
+                            <label class="check-row"><input type="checkbox" id="chkPlan" value="plan">活動方向範本</label>
                     </div>
+                    <p class="text-xs text-muted mt-2 leading-relaxed">「活動方向範本」是依節慶套用的固定句型，沒有參考本期數據，放進報告前請先修改。</p>
                 </section>
 
                 <div id="errorMsg" role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium">
@@ -223,6 +224,7 @@
                     </h3>
                     <p id="successMeta" class="text-sm text-sub mt-1 mb-4"></p>
                     <div id="resultKpis" class="mb-4"></div>
+                    <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <a href="#" id="linkHtml" target="_blank" class="btn btn-primary"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>開啟 HTML</a>
                         <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
@@ -1007,6 +1009,9 @@
                     if (data.brandName) currentBrandDisplayName = data.brandName;
 
                     renderKpis('resultKpis', data.kpi, data.prevPeriod);
+                    const aiGaps = document.getElementById('aiGaps');
+                    aiGaps.innerHTML = (data.aiGaps || []).map(text => `<li>${escapeHtml(text)}</li>`).join('');
+                    aiGaps.style.display = data.aiGaps?.length ? 'block' : 'none';
 
                     lastReportUrl = data.reportUrl;
                     lastExcelUrl = data.excelUrl || '';

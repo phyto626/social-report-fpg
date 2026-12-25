@@ -49,35 +49,36 @@
   /**
    * @param {{totalReach, avgEngagement, totalPosts, avgReachPerPost, days, inProgress, isPartialReach}} a 基準期
    * @param {同上} b 比較期
+   * @param {string} [base] 基準期在句子裡的名稱；中文與英數之間的空白由呼叫端帶入
    * @returns {{lines: {lead: string, key: string, tail: string}[], notes: string[], canCompareReach: boolean}}
    */
-  function describe(a, b) {
+  function describe(a, b, base = '期間 A ') {
     // 有貼文缺觸及時，觸及偏低、互動率虛高，兩者都不能比
     const canCompareReach = !a.isPartialReach && !b.isPartialReach;
     const notes = describeNotes(a, b);
     if (a.totalPosts === 0 && b.totalPosts === 0) {
       return { lines: [{ lead: '', key: '兩段期間都沒有貼文', tail: '。' }], notes, canCompareReach };
     }
-    return { lines: canCompareReach ? describeReach(a, b) : [describePosts(a, b)], notes, canCompareReach };
+    return { lines: canCompareReach ? describeReach(a, b, base) : [describePosts(a, b, base)], notes, canCompareReach };
   }
 
-  function describePosts(a, b) {
+  function describePosts(a, b, base) {
     const posts = change.posts(b.totalPosts, a.totalPosts);
-    const key = posts.direction === 'flat' ? '與期間 A 持平' : `比期間 A ${posts.direction === 'up' ? '多' : '少'} ${posts.amount}`;
+    const key = posts.direction === 'flat' ? `與${base}持平` : `比${base}${posts.direction === 'up' ? '多' : '少'} ${posts.amount}`;
     return { lead: `發文 ${b.totalPosts} 篇，`, key, tail: '。' };
   }
 
-  function describeReach(a, b) {
+  function describeReach(a, b, base) {
     const lines = [];
     const reach = change.percent(b.totalReach, a.totalReach);
     const reachLead = `觸及 ${num(b.totalReach)}，`;
 
     if (reach.direction === 'none') {
-      lines.push({ lead: reachLead, key: '期間 A 沒有觸及，無法計算增減', tail: '。' });
+      lines.push({ lead: reachLead, key: `${base}沒有觸及，無法計算增減`, tail: '。' });
     } else if (reach.direction === 'flat') {
-      lines.push({ lead: reachLead, key: '與期間 A 持平', tail: '。' });
+      lines.push({ lead: reachLead, key: `與${base}持平`, tail: '。' });
     } else {
-      lines.push({ lead: reachLead, key: `比期間 A ${reach.direction === 'up' ? '多' : '少'} ${reach.amount}`, tail: '。' });
+      lines.push({ lead: reachLead, key: `比${base}${reach.direction === 'up' ? '多' : '少'} ${reach.amount}`, tail: '。' });
       if (b.totalReach > 0) {
         const posts = change.posts(b.totalPosts, a.totalPosts);
         const perPost = change.percent(b.avgReachPerPost, a.avgReachPerPost);
@@ -94,7 +95,7 @@
       const rate = change.points(b.avgEngagement, a.avgEngagement);
       lines.push({
         lead: `互動率 ${b.avgEngagement}%，`,
-        key: rate.direction === 'flat' ? '與期間 A 持平' : `比期間 A ${rate.direction === 'up' ? '高' : '低'} ${rate.amount}`,
+        key: rate.direction === 'flat' ? `與${base}持平` : `比${base}${rate.direction === 'up' ? '高' : '低'} ${rate.amount}`,
         tail: '。',
       });
     }
