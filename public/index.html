@@ -5,8 +5,9 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Social Report Tool｜社群月報</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@700&amp;family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
-    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+    <!-- 只下載用到的圖示；新增圖示時要把名稱加進 icon_names（依字母排序） -->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=add,category,check,check_circle,compare_arrows,description,download,error,forum,refresh,slideshow,visibility&amp;display=block" rel="stylesheet"/>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="/date-ranges.js"></script>
     <script src="/trend-insights.js"></script>
@@ -16,7 +17,7 @@
          * 顏色分工：
          * - 介面一律用灰階；ink／sub／muted 是三種文字角色
          * - accent 深藍只用在操作與選取
-         * - 橘與綠只代表品牌（見下方 .dot-fpg、.dot-ecoco 與圖表），不拿來裝飾
+         * - 台塑藍與 ECOCO 橘只代表品牌（見下方 .dot-fpg、.dot-ecoco 與圖表），不拿來裝飾
          */
         tailwind.config = {
             theme: {
@@ -31,7 +32,6 @@
                         "accent": { "DEFAULT": "#060E9F", "dark": "#04097a", "soft": "#eef0ff" }
                     },
                     "fontFamily": {
-                        "headline": ["Work Sans", "Noto Sans TC", "sans-serif"],
                         "body": ["Inter", "Noto Sans TC", "sans-serif"]
                     }
                 },
@@ -43,7 +43,7 @@
         body { font-family: 'Inter', 'Noto Sans TC', sans-serif; line-break: strict; }
         h1, h2, h3 { text-wrap: balance; }
         :where(a, button, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-        .material-symbols-outlined { font-size: 18px; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; vertical-align: middle; }
+        .material-symbols-outlined { font-size: 18px; vertical-align: middle; }
         @keyframes spin { to { transform: rotate(360deg); } }
         #errorMsg, #statusContainer { display: none; }
 
@@ -56,33 +56,50 @@
         .btn-primary:hover { background: var(--accent-dark); }
         .btn-secondary { background: #fff; border-color: #d4d4d4; color: var(--ink); }
         .btn-secondary:hover { background: var(--raised); }
-        .btn-dashed { border-style: dashed; border-color: #a3a3a3; }
-        .btn-none { background: var(--raised); color: var(--muted); font-weight: 500; }
+        .btn-quiet { font-weight: 500; }
+        .btn-quiet:hover { background: var(--raised); }
+        @media (max-width: 639px) { .btn-quiet { background: var(--raised); } }
+        .btn-quiet .material-symbols-outlined { color: var(--muted); }
+        .btn-none { color: var(--muted); font-weight: 500; }
         .text-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 700; color: var(--accent); }
         .text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
         .chip { min-height: 44px; padding: 0 16px; border: 1px solid #d4d4d4; border-radius: 8px; background: #fff; color: var(--sub); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease); }
         .chip:hover { background: var(--raised); color: var(--ink); }
         .chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+        /* 分段切換：一次只能選一個；快選用 .chip */
+        .seg { display: inline-flex; padding: 2px; border-radius: 10px; background: #ededee; }
+        .seg button { position: relative; flex: 1 1 auto; min-height: 40px; padding: 0 16px; border-radius: 8px; color: var(--sub); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background-color .15s var(--ease), color .15s var(--ease); }
+        .seg button:hover { color: var(--ink); }
+        .seg button::after { content: ''; position: absolute; inset: -2px 0; } /* 可點範圍補到 44px */
+        .seg button[aria-pressed=true] { background: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
         .field { min-height: 44px; min-width: 0; padding: 0 12px; border: 1px solid #d4d4d4; border-radius: 8px; background-color: #fff; color: var(--ink); font-size: 14px; }
         .field:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: none; }
         select.field { padding-right: 36px; }
-        .figure { font-family: 'Work Sans', 'Noto Sans TC', sans-serif; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); }
+        .figure { font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); }
+        .skeleton { display: inline-block; width: 4em; max-width: 100%; height: 0.8em; border-radius: 4px; background: #ededee; vertical-align: baseline; }
+        .stats { display: grid; border-block: 1px solid var(--line); }
+        #progressPanel .stats { border-bottom: 0; }
+        .stats > div { min-width: 0; padding: 16px 0 16px 20px; border-left: 1px solid var(--line); }
+        .stats > div:first-child { padding-left: 0; border-left: 0; }
+        @media (max-width: 639px) { .stats > div { padding-left: 12px; } }
         .up { color: #15803d; font-weight: 700; }
         .down { color: #b91c1c; font-weight: 700; }
 
         /* 圓點：實心＝已完整，空心＝還沒過完或不滿一週 */
         .dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; }
-        .dot-fpg { background: #FF5000; }
-        .dot-ecoco { background: #059669; }
+        .dot-fpg { background: #0057B7; }
+        .dot-ecoco { background: #FF5000; }
         .dot-a { background: #78716c; }
         .dot-b { background: var(--accent); }
         .dot-open { width: 10px; height: 10px; border: 2px solid var(--muted); background: #fff; }
 
         /* 主選單：桌機置中，手機三個並排 */
-        .main-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-        .main-nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: 8px; font-size: 15px; font-weight: 500; color: var(--sub); white-space: nowrap; transition: background-color .15s var(--ease), color .15s var(--ease); }
-        .main-nav a:hover { background: var(--raised); color: var(--ink); }
-        .main-nav a[aria-selected=true] { background: var(--accent-soft); color: var(--accent); }
+        .main-nav { display: grid; grid-template-columns: repeat(3, 1fr); }
+        .main-nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-bottom: 2px solid transparent; font-size: 15px; font-weight: 500; color: var(--sub); white-space: nowrap; transition: border-color .15s var(--ease), color .15s var(--ease); }
+        .main-nav a:hover { color: var(--ink); }
+        .main-nav a[aria-selected=true] { border-color: var(--accent); color: var(--accent); }
+        .main-nav a:focus-visible { outline-offset: -4px; }
+        @media (min-width: 768px) { .main-nav a { min-height: 56px; } }
 
         /* 選擇品牌 */
         .brand-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border: 1px solid #d4d4d4; border-radius: 8px; cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
@@ -92,10 +109,13 @@
         input:checked + .brand-option .mark { border-color: var(--accent); }
         input:checked + .brand-option .mark::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
         input:focus-visible + .brand-option { outline: 2px solid var(--accent); outline-offset: 2px; }
-        .check-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; line-height: 1.35; cursor: pointer; transition: background-color .15s var(--ease); }
+        .check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; font-size: 14px; line-height: 1.35; cursor: pointer; transition: background-color .15s var(--ease); }
         .check-row:hover { background: var(--raised); }
         .check-row input { flex-shrink: 0; width: 16px; height: 16px; border-radius: 4px; border-color: #a3a3a3; color: var(--accent); }
         .check-row input:focus { --tw-ring-color: var(--accent); }
+
+        #formFields { transition: opacity .15s var(--ease); }
+        #formFields[inert] { opacity: 0.5; }
 
         /* 進度 */
         .progress-track { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; }
@@ -140,10 +160,10 @@
     </style>
 </head>
 <body class="bg-page text-ink min-h-screen flex flex-col">
-    <nav class="w-full sticky -top-12 md:top-0 z-50 bg-white border-b border-line">
+    <nav class="w-full sticky -top-12 md:top-0 z-50 bg-white border-b border-line px-4 md:px-8">
         <!-- 手機往下捲時，標誌列會收起，只留選單 -->
-        <div class="max-w-screen-2xl mx-auto px-4 md:px-8 pb-2 md:py-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
-            <div class="h-12 md:h-auto flex items-center font-headline font-bold text-lg text-ink">Social Report Tool</div>
+        <div class="max-w-7xl mx-auto -mb-px md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
+            <div class="h-12 md:h-auto flex items-center font-bold text-lg text-ink">Social Report Tool</div>
             <div class="main-nav" role="tablist" aria-label="主選單">
                 <a id="navDashboard" href="#" role="tab" aria-selected="true" aria-controls="tabDashboard" onclick="switchTab('dashboard'); return false;">產生報告</a>
                 <a id="navReports" href="#" role="tab" aria-selected="false" aria-controls="tabReports" onclick="switchTab('reports'); return false;">歷史報告</a>
@@ -152,12 +172,14 @@
             <span class="hidden md:block text-right text-xs text-muted">內部工具</span>
         </div>
     </nav>
-    <main class="flex-grow flex items-start justify-center px-4 py-6 md:py-8">
+    <main class="flex-grow flex items-start justify-center px-4 md:px-8 py-6 md:py-10">
         <!-- 產生報告 -->
         <div id="tabDashboard" class="max-w-4xl w-full flex flex-col">
-            <h1 class="text-2xl md:text-3xl font-bold font-headline text-ink mb-4">產生社群報告</h1>
+            <h1 class="text-2xl md:text-3xl font-bold text-ink mb-4">產生社群報告</h1>
 
             <div class="card p-5 md:p-8 space-y-8">
+                <!-- 產生期間鎖住這一段，避免結果和表單對不上 -->
+                <div id="formFields" class="space-y-8">
                 <!-- 品牌由 /api/brands 動態載入 -->
                 <section>
                     <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">1</span>選擇品牌</h2>
@@ -188,7 +210,7 @@
 
                 <section>
                     <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">3</span>選擇報告內容</h2>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-x-2 -mx-2">
                             <label class="check-row"><input type="checkbox" id="chkKpi" value="kpi" checked>結論與關鍵數字</label>
                             <label class="check-row"><input type="checkbox" id="chkTopPost" value="topPost" checked>互動率最高的貼文</label>
                             <label class="check-row"><input type="checkbox" id="chkContent" value="content" checked>觸及與素材型式</label>
@@ -199,6 +221,7 @@
                     </div>
                     <p class="text-xs text-muted mt-2 leading-relaxed">「活動方向範本」是依節慶套用的固定句型，沒有參考本期數據，放進報告前請先修改。</p>
                 </section>
+                </div>
 
                 <div id="errorMsg" role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium">
                     <span class="material-symbols-outlined mr-1" aria-hidden="true">error</span>
@@ -206,9 +229,9 @@
                 </div>
 
                 <!-- 產生進度 -->
-                <div id="progressPanel" class="border border-line rounded-lg p-4 md:p-6" style="display:none;">
+                <div id="progressPanel" class="border-t border-line pt-8" style="display:none;">
                     <div class="flex items-baseline justify-between gap-4">
-                        <h3 class="font-headline font-bold text-lg text-ink">正在產生報告</h3>
+                        <h3 class="font-bold text-lg text-ink">正在產生報告</h3>
                         <span id="jobElapsed" class="text-xs text-muted tabular-nums"></span>
                     </div>
                     <ol id="jobSteps" class="stepper mt-6"></ol>
@@ -218,21 +241,23 @@
                 </div>
 
                 <!-- 產生完成 -->
-                <div id="statusContainer" class="border border-line rounded-lg p-4 md:p-6">
-                    <h3 class="font-headline font-bold text-lg text-ink flex items-center gap-2">
+                <div id="statusContainer" class="border-t border-line pt-8">
+                    <h3 class="font-bold text-lg text-ink flex items-center gap-2">
                         <span class="material-symbols-outlined text-green-700" aria-hidden="true">check_circle</span>報告已產生
                     </h3>
                     <p id="successMeta" class="text-sm text-sub mt-1 mb-4"></p>
                     <div id="resultKpis" class="mb-4"></div>
                     <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <a href="#" id="linkHtml" target="_blank" class="btn btn-primary"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>開啟 HTML</a>
+                        <a href="#" id="linkHtml" target="_blank" class="btn btn-primary"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>開啟報告</a>
                         <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
                         <a href="#" id="linkPptx" class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">slideshow</span>下載 PPTX</a>
                     </div>
+                    <p id="fileError" role="alert" class="text-sm text-red-700 mt-2 empty:hidden"></p>
                     <div class="flex flex-wrap gap-x-6 mt-2">
-                        <button type="button" id="copyHtmlUrl" class="text-link">複製 HTML 連結</button>
+                        <button type="button" id="copyHtmlUrl" class="text-link">複製報告連結</button>
                         <button type="button" id="copyExcelUrl" class="text-link">複製 Excel 連結</button>
+                        <span id="copyStatus" class="sr-only" role="status"></span>
                     </div>
                     <p class="text-xs text-muted mt-2 leading-relaxed">之後隨時可以到「歷史報告」重新下載，或補產 PPTX。</p>
                 </div>
@@ -248,7 +273,7 @@
 
             <section class="mt-8" aria-labelledby="recentTitle">
                 <div class="flex items-center justify-between gap-4">
-                    <h2 id="recentTitle" class="font-headline font-bold text-lg text-ink">最近的報告</h2>
+                    <h2 id="recentTitle" class="font-bold text-lg text-ink">最近的報告</h2>
                     <button type="button" id="recentAll" class="text-link" style="display:none;" onclick="switchTab('reports')"></button>
                 </div>
                 <div id="recentList" class="card mt-1 divide-y divide-line overflow-hidden"><p class="p-5 text-sm text-muted">載入中…</p></div>
@@ -258,13 +283,13 @@
         <!-- 歷史報告 -->
         <div id="tabReports" class="max-w-4xl w-full flex flex-col" style="display: none;">
             <div class="mb-4">
-                <h1 class="text-2xl md:text-3xl font-bold font-headline text-ink">歷史報告</h1>
-                <p class="text-sm text-sub mt-1">每個品牌、每段期間一張卡片。缺少的 Excel 或 PPTX 可以直接補產，不必重抓 Facebook。</p>
+                <h1 class="text-2xl md:text-3xl font-bold text-ink">歷史報告</h1>
+                <p class="text-sm text-sub mt-1">依期間排列。缺少的 Excel 或 PPTX 可以直接補產，不必重抓 Facebook。</p>
             </div>
 
-            <div id="reportsFilter" class="flex flex-wrap gap-2 mb-4" role="group" aria-label="篩選品牌"></div>
+            <div id="reportsFilter" class="seg self-start max-w-full mb-4" role="group" aria-label="篩選品牌"></div>
             <div id="reportsLoader" class="spinner spinner-lg mx-auto my-10" style="display: block;"></div>
-            <div id="reportsList" class="flex flex-col gap-3"></div>
+            <div id="reportsList"></div>
             <details id="reportsOthers" class="mt-6 text-sm" style="display:none;">
                 <summary class="cursor-pointer py-2 font-bold text-sub">其他檔案（<span id="reportsOthersCount"></span>）</summary>
                 <p class="text-xs text-muted mt-1 mb-3 leading-relaxed">這些檔案的檔名沒有期間資訊，無法歸到特定月份。檔名含 undefined 的 Excel 是舊版產生的，內容為最後一次產報的那段期間。</p>
@@ -274,34 +299,32 @@
 
         <!-- 趨勢總覽 -->
         <div id="tabTrends" class="max-w-7xl w-full flex flex-col" style="display: none;">
-            <div class="mb-6 flex flex-col md:flex-row md:items-start justify-between gap-4">
+            <div class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <h1 class="text-2xl md:text-3xl font-bold font-headline text-ink" id="trendTitle">趨勢總覽</h1>
+                    <h1 class="text-2xl md:text-3xl font-bold text-ink" id="trendTitle">趨勢總覽</h1>
                     <p class="text-sm text-sub mt-1" id="trendSubtitle">台塑便利家與 ECOCO 社群的每月表現</p>
-                    <p class="text-xs text-muted mt-1" id="trendDateRange">資料區間：載入中…</p>
                 </div>
-                <div class="flex flex-col items-start md:items-end gap-2">
-                    <div class="flex gap-2" role="group" aria-label="檢視方式">
-                        <button type="button" class="chip" id="modeTrend" aria-pressed="true" onclick="switchTrendMode('trend')">每月趨勢</button>
-                        <button type="button" class="chip" id="modeCompare" aria-pressed="false" onclick="switchTrendMode('compare')">期間比較</button>
-                    </div>
-                    <div id="trendModeControls" class="flex items-center gap-2 flex-wrap">
-                        <select id="trendTimeSelect" aria-label="顯示月數" onchange="initTrendsDashboard(parseInt(this.value))" class="field cursor-pointer">
-                            <option value="3">最近 3 個月</option>
-                            <option value="6" selected>最近 6 個月</option>
-                            <option value="12">最近 12 個月</option>
-                        </select>
-                        <div class="flex gap-2" role="group" aria-label="篩選品牌">
-                            <button type="button" id="filterAll" class="chip" aria-pressed="true" onclick="filterPlatform('all')">全部</button>
-                            <button type="button" id="filterFpg" class="chip" aria-pressed="false" onclick="filterPlatform('fpg')">台塑便利家</button>
-                            <button type="button" id="filterEcoco" class="chip" aria-pressed="false" onclick="filterPlatform('ecoco')">ECOCO</button>
-                        </div>
-                    </div>
+                <div class="seg" role="group" aria-label="檢視方式">
+                    <button type="button" id="modeTrend" aria-pressed="true" onclick="switchTrendMode('trend')">每月趨勢</button>
+                    <button type="button" id="modeCompare" aria-pressed="false" onclick="switchTrendMode('compare')">期間比較</button>
                 </div>
             </div>
 
             <!-- 每月趨勢 -->
             <div id="trendModePanel">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mb-4">
+                <div class="seg w-full sm:w-auto" role="group" aria-label="篩選品牌">
+                    <button type="button" id="filterAll" aria-pressed="true" onclick="filterPlatform('all')">全部</button>
+                    <button type="button" id="filterFpg" aria-pressed="false" onclick="filterPlatform('fpg')">台塑便利家</button>
+                    <button type="button" id="filterEcoco" aria-pressed="false" onclick="filterPlatform('ecoco')">ECOCO</button>
+                </div>
+                <select id="trendTimeSelect" aria-label="顯示月數" onchange="initTrendsDashboard(parseInt(this.value))" class="field cursor-pointer">
+                    <option value="3">最近 3 個月</option>
+                    <option value="6" selected>最近 6 個月</option>
+                    <option value="12">最近 12 個月</option>
+                </select>
+                <p class="flex-1 min-w-[160px] md:text-right text-xs text-muted leading-relaxed" id="trendDateRange"></p>
+            </div>
             <div id="trendProgress" class="card px-5 py-4 mb-6" style="display:none;">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-3 text-sm">
                     <span id="trendProgressText" class="font-bold text-ink"></span>
@@ -313,37 +336,43 @@
                 <span id="trendErrorText"></span>
                 <button type="button" class="retry-btn" onclick="retryTrendMonths()">全部重試</button>
             </div>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-                <div id="kpiCardFpgReach" class="card p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink"><span class="dot dot-fpg"></span>台塑便利家</p>
-                    <p class="text-sm text-muted mt-1">本期累計觸及</p>
-                    <p class="figure text-2xl md:text-3xl mt-2" id="kpiFpgReach">—</p>
-                    <p class="text-sm text-muted mt-1" id="kpiFpgReachDelta"></p>
+            <div class="flex flex-col md:flex-row md:[&>*]:flex-1 gap-4 mb-4">
+                <div id="kpiCardFpg" class="card p-4 md:p-6">
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink"><span class="dot dot-fpg"></span>台塑便利家</h2>
+                    <div class="grid grid-cols-2 gap-4 mt-4">
+                        <div>
+                            <p class="text-sm text-sub">本期累計觸及</p>
+                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiFpgReach">—</p>
+                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiFpgReachDelta"></p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-sub">本期平均互動率</p>
+                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiFpgEng">—</p>
+                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiFpgEngDelta"></p>
+                        </div>
+                    </div>
                 </div>
-                <div id="kpiCardEcocoReach" class="card p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink"><span class="dot dot-ecoco"></span>ECOCO</p>
-                    <p class="text-sm text-muted mt-1">本期累計觸及</p>
-                    <p class="figure text-2xl md:text-3xl mt-2" id="kpiEcocoReach">—</p>
-                    <p class="text-sm text-muted mt-1" id="kpiEcocoReachDelta"></p>
-                </div>
-                <div id="kpiCardFpgEng" class="card p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink"><span class="dot dot-fpg"></span>台塑便利家</p>
-                    <p class="text-sm text-muted mt-1">本期平均互動率</p>
-                    <p class="figure text-2xl md:text-3xl mt-2" id="kpiFpgEng">—</p>
-                    <p class="text-sm text-muted mt-1" id="kpiFpgEngDelta"></p>
-                </div>
-                <div id="kpiCardEcocoEng" class="card p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink"><span class="dot dot-ecoco"></span>ECOCO</p>
-                    <p class="text-sm text-muted mt-1">本期平均互動率</p>
-                    <p class="figure text-2xl md:text-3xl mt-2" id="kpiEcocoEng">—</p>
-                    <p class="text-sm text-muted mt-1" id="kpiEcocoEngDelta"></p>
+                <div id="kpiCardEcoco" class="card p-4 md:p-6">
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink"><span class="dot dot-ecoco"></span>ECOCO</h2>
+                    <div class="grid grid-cols-2 gap-4 mt-4">
+                        <div>
+                            <p class="text-sm text-sub">本期累計觸及</p>
+                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiEcocoReach">—</p>
+                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiEcocoReachDelta"></p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-sub">本期平均互動率</p>
+                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiEcocoEng">—</p>
+                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiEcocoEngDelta"></p>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div class="card p-4 md:p-6">
                     <div class="mb-4">
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                            <h2 class="font-headline font-bold text-[15px] text-ink">觸及數趨勢<span class="ml-2 font-body text-xs font-normal text-muted">每月累計</span></h2>
+                            <h2 class="font-bold text-[15px] text-ink">觸及數趨勢<span class="ml-2 text-xs font-normal text-muted">每月累計</span></h2>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
                                 <span data-legend="fpg" class="flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span>
                                 <span data-legend="ecoco" class="flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span>
@@ -358,7 +387,7 @@
                 <div class="card p-4 md:p-6">
                     <div class="mb-4">
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                            <h2 class="font-headline font-bold text-[15px] text-ink">互動率比較<span class="ml-2 font-body text-xs font-normal text-muted">每月平均</span></h2>
+                            <h2 class="font-bold text-[15px] text-ink">互動率比較<span class="ml-2 text-xs font-normal text-muted">每月平均</span></h2>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
                                 <span data-legend="fpg" class="flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span>
                                 <span data-legend="ecoco" class="flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span>
@@ -372,18 +401,24 @@
             </div>
             <div class="card overflow-hidden">
                 <div class="px-4 md:px-5 py-4">
-                    <h2 class="font-headline font-bold text-[15px] text-ink">數據明細</h2>
+                    <h2 class="font-bold text-[15px] text-ink">數據明細</h2>
                     <p class="text-xs text-muted mt-1">資料來源：Meta Graph API</p>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table">
-                        <thead><tr>
-                            <th class="text-left">月份</th>
-                            <th class="text-right"><span class="inline-flex items-center gap-2"><span class="dot dot-fpg"></span>台塑</span><br class="sm:hidden"> 觸及</th>
-                            <th class="text-right"><span class="inline-flex items-center gap-2"><span class="dot dot-fpg"></span>台塑</span><br class="sm:hidden"> 互動率</th>
-                            <th class="text-right"><span class="inline-flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span><br class="sm:hidden"> 觸及</th>
-                            <th class="text-right"><span class="inline-flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span><br class="sm:hidden"> 互動率</th>
-                        </tr></thead>
+                        <thead>
+                            <tr>
+                                <th rowspan="2" scope="col" class="text-left align-bottom">月份</th>
+                                <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span></th>
+                                <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span></th>
+                            </tr>
+                            <tr class="[&>th]:!pt-1 [&>th]:!font-medium">
+                                <th scope="col" class="text-right">觸及</th>
+                                <th scope="col" class="text-right">互動率</th>
+                                <th scope="col" class="text-right">觸及</th>
+                                <th scope="col" class="text-right">互動率</th>
+                            </tr>
+                        </thead>
                         <tbody id="trendsTableBody"></tbody>
                     </table>
                 </div>
@@ -392,37 +427,39 @@
 
             <!-- 期間比較 -->
             <div id="compareModePanel" style="display:none;">
-            <div class="card grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line mb-4">
-                <div class="p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink mb-3"><span class="dot dot-a"></span>期間 A<span class="font-normal text-muted">基準期</span></p>
-                    <div class="flex items-center gap-2">
-                        <input type="date" id="cmpStartA" class="field flex-1" aria-label="期間 A開始日期">
-                        <span class="text-sm text-muted" aria-hidden="true">–</span>
-                        <input type="date" id="cmpEndA" class="field flex-1" aria-label="期間 A結束日期">
-                    </div>
-                </div>
-                <div class="p-4 md:p-5">
-                    <p class="flex items-center gap-2 text-sm font-bold text-ink mb-3"><span class="dot dot-b"></span>期間 B<span class="font-normal text-muted">比較期</span></p>
-                    <div class="flex items-center gap-2">
-                        <input type="date" id="cmpStartB" class="field flex-1" aria-label="期間 B開始日期">
-                        <span class="text-sm text-muted" aria-hidden="true">–</span>
-                        <input type="date" id="cmpEndB" class="field flex-1" aria-label="期間 B結束日期">
-                    </div>
-                </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-3 mb-6">
-                <div class="flex flex-wrap gap-2" role="group" aria-label="品牌">
-                    <button type="button" class="chip cmp-brand" aria-pressed="true" onclick="setCmpBrand(this,'all')">全部品牌</button>
-                    <button type="button" class="chip cmp-brand" aria-pressed="false" onclick="setCmpBrand(this,'fpg')">台塑便利家</button>
-                    <button type="button" class="chip cmp-brand" aria-pressed="false" onclick="setCmpBrand(this,'ecoco')">ECOCO</button>
-                </div>
+            <div class="card p-4 md:p-6 mb-4">
                 <div class="flex flex-wrap gap-2" role="group" aria-label="期間快選">
                     <button type="button" class="chip" data-cmp-preset="lastMonth">上月 vs 前月</button>
                     <button type="button" class="chip" data-cmp-preset="mom">本月至今 vs 上月同期</button>
                     <button type="button" class="chip" data-cmp-preset="qoq">本季至今 vs 上季同期</button>
                     <button type="button" class="chip" data-cmp-preset="yoy">本月至今 vs 去年同期</button>
                 </div>
-                <button type="button" class="btn btn-primary w-full md:w-auto md:ml-auto" id="cmpRunBtn" onclick="runCompare()">開始比較</button>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 mt-6">
+                    <div>
+                        <p class="flex items-center gap-2 text-sm font-bold text-ink mb-2"><span class="dot dot-a"></span>期間 A<span class="font-normal text-muted">基準期</span></p>
+                        <div class="flex items-center gap-2">
+                            <input type="date" id="cmpStartA" class="field flex-1" aria-label="期間 A 開始日期">
+                            <span class="text-sm text-muted" aria-hidden="true">–</span>
+                            <input type="date" id="cmpEndA" class="field flex-1" aria-label="期間 A 結束日期">
+                        </div>
+                    </div>
+                    <div>
+                        <p class="flex items-center gap-2 text-sm font-bold text-ink mb-2"><span class="dot dot-b"></span>期間 B<span class="font-normal text-muted">比較期</span></p>
+                        <div class="flex items-center gap-2">
+                            <input type="date" id="cmpStartB" class="field flex-1" aria-label="期間 B 開始日期">
+                            <span class="text-sm text-muted" aria-hidden="true">–</span>
+                            <input type="date" id="cmpEndB" class="field flex-1" aria-label="期間 B 結束日期">
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-6 pt-6 border-t border-line">
+                    <div class="seg" role="group" aria-label="品牌">
+                        <button type="button" class="cmp-brand" aria-pressed="true" onclick="setCmpBrand(this,'all')">全部品牌</button>
+                        <button type="button" class="cmp-brand" aria-pressed="false" onclick="setCmpBrand(this,'fpg')">台塑便利家</button>
+                        <button type="button" class="cmp-brand" aria-pressed="false" onclick="setCmpBrand(this,'ecoco')">ECOCO</button>
+                    </div>
+                    <button type="button" class="btn btn-primary sm:min-w-[144px]" id="cmpRunBtn" onclick="runCompare()">開始比較</button>
+                </div>
             </div>
             <div id="cmpError" role="alert" style="display:none;" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium mb-4"></div>
             <div id="cmpLoading" style="display:none;" class="text-center py-10 text-sm text-sub">
@@ -432,14 +469,14 @@
             <div id="cmpResults" style="display:none;">
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-4" id="cmpKpiGrid"></div>
             <div class="card p-4 md:p-5 mb-4">
-                <h2 class="font-headline font-bold text-[15px] text-ink mb-1">數據摘要<span class="ml-2 font-body text-xs font-normal text-muted">期間 B 與期間 A 相比</span></h2>
+                <h2 class="font-bold text-[15px] text-ink mb-1">數據摘要<span class="ml-2 text-xs font-normal text-muted">期間 B 與期間 A 相比</span></h2>
                 <div id="cmpSummary" class="lead-text text-[15px]"></div>
                 <ul id="cmpNotes" class="text-sm text-amber-800 leading-relaxed"></ul>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div class="card p-4 md:p-5">
                     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4">
-                        <h2 class="font-headline font-bold text-[15px] text-ink">每週觸及</h2>
+                        <h2 class="font-bold text-[15px] text-ink">每週觸及</h2>
                         <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
                             <span class="flex items-center gap-2"><span class="dot dot-a"></span>期間 A</span>
                             <span class="flex items-center gap-2"><span class="dot dot-b"></span>期間 B</span>
@@ -450,7 +487,7 @@
                 </div>
                 <div class="card p-4 md:p-5">
                     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-4">
-                        <h2 class="font-headline font-bold text-[15px] text-ink">每週互動率</h2>
+                        <h2 class="font-bold text-[15px] text-ink">每週互動率</h2>
                         <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
                             <span class="flex items-center gap-2"><span class="dot dot-a"></span>期間 A</span>
                             <span class="flex items-center gap-2"><span class="dot dot-b"></span>期間 B</span>
@@ -462,13 +499,12 @@
             </div>
             <div class="card overflow-hidden">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 md:px-5 py-4">
-                    <h2 class="font-headline font-bold text-[15px] text-ink">各期間觸及最高的 3 篇貼文</h2>
+                    <h2 class="font-bold text-[15px] text-ink">各期間觸及最高的 3 篇貼文</h2>
                     <span class="text-xs text-muted">點貼文可開啟原文</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="data-table">
                         <thead><tr>
-                            <th class="text-left">期間</th>
                             <th class="text-left w-full">貼文</th>
                             <th class="text-right">觸及</th>
                             <th class="text-right">互動率</th>
@@ -604,8 +640,8 @@
         }
 
         const FILE_ACTIONS = {
-            excel: { icon: 'table_view', name: 'Excel', endpoint: '/api/generate-excel', urlKey: 'excelUrl' },
-            pptx: { icon: 'slideshow', name: 'PPTX', endpoint: '/api/generate-pptx', urlKey: 'pptxUrl' },
+            excel: { name: 'Excel', endpoint: '/api/generate-excel', urlKey: 'excelUrl' },
+            pptx: { name: 'PPTX', endpoint: '/api/generate-pptx', urlKey: 'pptxUrl' },
         };
         let reportGroups = [];
         let reportsBrandFilter = 'all';
@@ -673,27 +709,36 @@
             return `${year}${d.getMonth() + 1} 月 ${d.getDate()} 日`;
         };
 
-        /** 選到已經產生過的品牌與期間時，先提醒會取代舊檔 */
+        /** 選到已經產生過的品牌與期間時，先提醒會取代舊檔；剛產生完時，主要按鈕讓給「開啟報告」 */
         function renderExistingNote() {
+            if (generateInFlight) return;
             const existing = reportGroups.find(g => g.brandKey === currentBrand && g.files.html
                 && g.startDate === startInput.value && g.endDate === endInput.value);
-            document.getElementById('existingNote').innerHTML = existing
-                ? `<strong class="text-ink">這份報告在 ${producedOn(existing.files.html.time)}產生過</strong>，重新產生會取代舊檔。<a href="${existing.files.html.url}" target="_blank" rel="noopener" class="font-bold text-accent underline underline-offset-2 whitespace-nowrap">先看舊報告</a>`
-                : '資料直接從 Facebook 抓取。';
+            const justDone = document.getElementById('statusContainer').style.display === 'block';
+            const btn = document.getElementById('generateBtn');
+            btn.classList.toggle('btn-primary', !justDone);
+            btn.classList.toggle('btn-secondary', justDone);
+            document.getElementById('btnText').textContent = existing || justDone ? '重新產生' : '產生報告';
+            document.getElementById('existingNote').innerHTML = justDone
+                ? '重新產生會取代剛剛的檔案。'
+                : existing
+                    ? `<strong class="text-ink">這份報告在 ${producedOn(existing.files.html.time)}產生過</strong>，重新產生會取代舊檔。<a href="${existing.files.html.url}" target="_blank" rel="noopener" class="font-bold text-accent underline underline-offset-2 whitespace-nowrap">先看舊報告</a>`
+                    : '資料直接從 Facebook 抓取。';
         }
 
         function renderReports() {
-            const brands = [...new Set(reportGroups.map(g => g.brandName))];
+            const byBrand = (a, b) => a.localeCompare(b, 'zh-TW');
+            const brands = [...new Set(reportGroups.map(g => g.brandName))].sort(byBrand);
             if (!brands.includes(reportsBrandFilter)) reportsBrandFilter = 'all';
 
             const filter = document.getElementById('reportsFilter');
             filter.innerHTML = '';
+            filter.style.display = brands.length > 1 ? '' : 'none';
             if (brands.length > 1) {
                 ['all', ...brands].forEach((brand) => {
                     const count = brand === 'all' ? reportGroups.length : reportGroups.filter(g => g.brandName === brand).length;
                     const btn = document.createElement('button');
                     btn.type = 'button';
-                    btn.className = 'chip';
                     btn.setAttribute('aria-pressed', String(brand === reportsBrandFilter));
                     btn.textContent = (brand === 'all' ? '全部' : brand) + ' ' + count;
                     btn.addEventListener('click', () => { reportsBrandFilter = brand; renderReports(); });
@@ -710,32 +755,46 @@
                 </div>`;
                 return;
             }
-            list.innerHTML = '';
-            visible.forEach(group => list.appendChild(createReportCard(group)));
+            // 同一段期間的品牌放在一起，最近的期間在前
+            const periods = new Map();
+            visible.forEach((group) => {
+                const key = `${group.endDate}_${group.startDate}`;
+                periods.set(key, [...(periods.get(key) || []), group]);
+            });
+            list.innerHTML = '<div class="card divide-y divide-line"></div>';
+            [...periods.keys()].sort().reverse().forEach((key) => {
+                const groups = periods.get(key).sort((a, b) => byBrand(a.brandName, b.brandName));
+                const section = document.createElement('section');
+                section.className = 'px-4 md:px-6 py-4 md:py-3 md:grid md:grid-cols-[208px_1fr] md:gap-x-6';
+                section.innerHTML = `<h2 class="font-bold text-ink md:pt-2 tabular-nums">${DateRanges.label(groups[0].startDate, groups[0].endDate)}</h2><div></div>`;
+                groups.forEach(group => section.lastElementChild.appendChild(createReportRow(group)));
+                list.firstElementChild.appendChild(section);
+            });
         }
 
-        function createReportCard(group) {
-            const card = document.createElement('article');
-            card.className = 'card p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4';
-            card.innerHTML = `
+        function createReportRow(group) {
+            const row = document.createElement('article');
+            row.className = 'py-3 md:py-2 flex flex-col md:flex-row md:items-center justify-between gap-x-4 gap-y-2';
+            const time = new Date(group.time).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+            row.innerHTML = `
                 <div class="min-w-0">
-                    <p class="flex items-center gap-2 text-sm text-sub mb-1">
-                        <span class="dot dot-${group.brandKey}"></span>${escapeHtml(group.brandName)}
-                    </p>
-                    <h2 class="font-headline font-bold text-lg text-ink">${DateRanges.label(group.startDate, group.endDate)}</h2>
-                    <p class="text-xs text-muted mt-1">產生於 ${new Date(group.time).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                    <h3 class="flex items-center gap-2 text-[15px] text-ink"><span class="dot dot-${group.brandKey}"></span>${escapeHtml(group.brandName)}</h3>
+                    <p class="text-xs text-muted mt-1 tabular-nums">${producedOn(group.time)} ${time} 產生</p>
                 </div>
-                <div data-actions class="grid grid-cols-3 gap-2 md:w-[390px] shrink-0"></div>`;
-            const actions = card.querySelector('[data-actions]');
+                <div class="shrink-0">
+                    <div data-actions class="grid grid-cols-3 gap-2 md:w-[372px]"></div>
+                    <p data-error role="alert" class="text-sm text-red-700 mt-1 empty:hidden"></p>
+                </div>`;
+            const actions = row.querySelector('[data-actions]');
             const base = 'btn !px-2 ';
 
             const open = document.createElement(group.files.html ? 'a' : 'span');
-            open.innerHTML = '<span class="material-symbols-outlined !hidden sm:!inline" aria-hidden="true">visibility</span>開啟報告';
             if (group.files.html) {
                 open.href = group.files.html.url;
                 open.target = '_blank';
                 open.rel = 'noopener';
-                open.className = base + 'btn-primary';
+                open.className = base + 'btn-secondary';
+                open.textContent = '開啟報告';
             } else {
                 open.className = base + 'btn-none';
                 open.textContent = '無報告';
@@ -745,7 +804,7 @@
             Object.keys(FILE_ACTIONS).forEach((type) => {
                 actions.appendChild(createFileAction(group, type, base));
             });
-            return card;
+            return row;
         }
 
         /** Excel／PPTX 按鈕：有檔案就下載；沒有但留有分析資料就補產 */
@@ -757,7 +816,7 @@
                 const link = document.createElement('a');
                 link.href = file.url;
                 link.download = '';
-                link.className = base + 'btn-secondary';
+                link.className = base + 'btn-quiet';
                 link.innerHTML = icon('download') + action.name;
                 link.setAttribute('aria-label', '下載 ' + action.name);
                 return link;
@@ -771,11 +830,13 @@
             }
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = base + 'btn-secondary btn-dashed';
-            btn.innerHTML = icon(action.icon) + '補產 ' + action.name;
+            btn.className = base + 'btn-quiet';
+            btn.innerHTML = icon('add') + '補產 ' + action.name;
             btn.addEventListener('click', async () => {
                 btn.disabled = true;
                 btn.innerHTML = '<span class="spinner"></span>產生中…';
+                const error = btn.closest('article').querySelector('[data-error]');
+                error.textContent = '';
                 try {
                     const res = await fetch(action.endpoint, {
                         method: 'POST',
@@ -791,8 +852,8 @@
                     link.focus();
                 } catch (e) {
                     btn.disabled = false;
-                    btn.innerHTML = icon('refresh') + '失敗，重試';
-                    btn.title = e.message || '';
+                    btn.innerHTML = icon('refresh') + '重試';
+                    error.textContent = `${action.name} 產生失敗：${e.message || '伺服器沒有回應'}`;
                 }
             });
             return btn;
@@ -837,9 +898,12 @@
 
         /** 依目前日期更新：快選的選取狀態、期間說明、過長提醒 */
         function refreshRange() {
-            renderExistingNote();
             const start = startInput.value;
             const end = endInput.value;
+            document.getElementById('errorMsg').style.display = 'none';
+            // 換了期間，剛才的結果就不再對應這張表單
+            if (start !== currentStartDate || end !== currentEndDate) document.getElementById('statusContainer').style.display = 'none';
+            renderExistingNote();
             presetButtons.forEach((btn) => {
                 const r = DateRanges.preset(btn.dataset.preset);
                 btn.setAttribute('aria-pressed', String(r.start === start && r.end === end));
@@ -875,13 +939,14 @@
         setPreset('lastMonth');
         loadRecentReports();
 
+        const SKELETON = '<span class="skeleton"></span><span class="sr-only">載入中</span>';
+
         /** 三個關鍵數字；kpi 為 null 時先顯示占位，避免版面跳動 */
         function renderKpis(containerId, kpi, prev) {
-            const blank = '<span class="inline-block h-5 w-14 rounded bg-raised align-middle"></span>';
             const card = (value, name, sub = '') => `
-                <div class="px-1 md:px-4 py-3 rounded-lg border border-line text-center">
-                    <div class="figure text-lg md:text-2xl">${value}</div>
-                    <div class="text-xs text-sub mt-1">${name}</div>
+                <div>
+                    <div class="text-xs md:text-sm text-sub">${name}</div>
+                    <div class="figure text-lg md:text-2xl mt-1">${value}</div>
                     <div class="text-xs mt-1 min-h-[1rem]">${sub}</div>
                 </div>`;
             let reachNote = '';
@@ -897,10 +962,10 @@
                 }
                 if (prev.note) reachNote += `<div class="text-muted">${prev.note}</div>`;
             }
-            document.getElementById(containerId).innerHTML = `<div class="grid grid-cols-3 gap-2 md:gap-4">
-                ${card(kpi ? kpi.totalPosts : blank, '貼文篇數')}
-                ${card(kpi ? kpi.totalReach.toLocaleString() : blank, '累計觸及', reachNote)}
-                ${card(kpi ? kpi.avgEngagement.toLocaleString() : blank, '平均互動次數')}
+            document.getElementById(containerId).innerHTML = `<div class="stats grid-cols-3">
+                ${card(kpi ? kpi.totalPosts : SKELETON, '貼文篇數')}
+                ${card(kpi ? kpi.totalReach.toLocaleString() : SKELETON, '累計觸及', reachNote)}
+                ${card(kpi ? kpi.avgEngagement.toLocaleString() : SKELETON, '平均互動次數')}
             </div>`;
         }
 
@@ -952,12 +1017,19 @@
             if (status.textContent !== name) status.textContent = name;
         }
 
+        function showFormError(text) {
+            const box = document.getElementById('errorMsg');
+            document.getElementById('errorMsgText').textContent = text;
+            box.style.display = 'block';
+            box.scrollIntoView({ block: 'nearest' });
+        }
+
         document.getElementById('generateBtn').addEventListener('click', async () => {
             if (generateInFlight) return;
             const startDate = document.getElementById('startDate').value;
             const endDate = document.getElementById('endDate').value;
-            if (!startDate || !endDate) return alert('請選擇完整日期區間。');
-            if (new Date(startDate) > new Date(endDate)) return alert('起始日不可晚於結束日。');
+            if (!startDate || !endDate) return showFormError('請選擇開始與結束日期。');
+            if (startDate > endDate) return showFormError('開始日期晚於結束日期，請調整。');
 
             generateInFlight = true;
             const btn = document.getElementById('generateBtn');
@@ -968,6 +1040,7 @@
             const statusContainer = document.getElementById('statusContainer');
             const jobElapsed = document.getElementById('jobElapsed');
             const progressPanel = document.getElementById('progressPanel');
+            const formFields = document.getElementById('formFields');
             const t0 = Date.now();
             const showElapsed = () => {
                 const sec = Math.floor((Date.now() - t0) / 1000);
@@ -981,6 +1054,7 @@
             progressPanel.scrollIntoView({ block: 'center' });
 
             btn.disabled = true;
+            formFields.inert = true;
             btnText.textContent = '產生中…';
             loader.style.display = '';
             errorMsg.style.display = 'none';
@@ -1029,6 +1103,7 @@
 
                     document.getElementById('successMeta').textContent =
                         currentBrandDisplayName + ' · ' + DateRanges.label(startDate, endDate);
+                    document.getElementById('fileError').textContent = '';
                     statusContainer.style.display = 'block';
                     loadRecentReports();
                 } else {
@@ -1042,41 +1117,44 @@
                 clearInterval(jobElapsedTimer);
                 jobElapsedTimer = null;
                 progressPanel.style.display = 'none';
-                [statusContainer, errorMsg].find(el => el.style.display === 'block')?.scrollIntoView({ block: 'nearest' });
+                formFields.inert = false;
                 generateInFlight = false;
                 btn.disabled = false;
-                btnText.textContent = '產生報告';
                 loader.style.display = 'none';
+                renderExistingNote();
+                [statusContainer, errorMsg].find(el => el.style.display === 'block')?.scrollIntoView({ block: 'nearest' });
             }
         });
 
-        document.getElementById('copyHtmlUrl').addEventListener('click', async () => {
-            if (!lastReportUrl) return;
-            try {
-                await navigator.clipboard.writeText(fullUrl(lastReportUrl));
-                alert('已複製 HTML 完整連結');
-            } catch (e) {
-                alert('複製失敗，請手動從「開啟 HTML」複製網址列。');
-            }
-        });
-
-        document.getElementById('copyExcelUrl').addEventListener('click', async () => {
-            if (!lastExcelUrl) return;
-            try {
-                await navigator.clipboard.writeText(fullUrl(lastExcelUrl));
-                alert('已複製 Excel 完整連結');
-            } catch (e) {
-                alert('複製失敗。');
-            }
-        });
+        /** 複製連結，結果直接顯示在按鈕上，兩秒後還原 */
+        function setupCopy(id, getUrl) {
+            const btn = document.getElementById(id);
+            const label = btn.textContent;
+            let timer = null;
+            btn.addEventListener('click', async () => {
+                let text = '已複製連結';
+                try {
+                    await navigator.clipboard.writeText(fullUrl(getUrl()));
+                } catch (e) {
+                    text = '複製失敗，請開啟後複製網址';
+                }
+                btn.textContent = text;
+                document.getElementById('copyStatus').textContent = text;
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    btn.textContent = label;
+                    document.getElementById('copyStatus').textContent = '';
+                }, 2000);
+            });
+        }
+        setupCopy('copyHtmlUrl', () => lastReportUrl);
+        setupCopy('copyExcelUrl', () => lastExcelUrl);
 
         document.getElementById('linkPptx').addEventListener('click', async (e) => {
             e.preventDefault();
-            if (!currentKpi || !currentStartDate || !currentEndDate) {
-                alert('請先成功產生報告，再下載 PPTX。');
-                return;
-            }
             const btn = e.currentTarget;
+            const fileError = document.getElementById('fileError');
+            fileError.textContent = '';
             const originalText = btn.innerHTML;
             btn.innerHTML = '<span class="spinner"></span>產生中…';
             btn.style.pointerEvents = 'none';
@@ -1100,10 +1178,10 @@
                     downloadLink.click();
                     downloadLink.remove();
                 } else {
-                    alert('PPTX 產生失敗：' + (data.message || ''));
+                    fileError.textContent = `PPTX 產生失敗：${data.message || '請再試一次'}`;
                 }
             } catch (err) {
-                alert('伺服器無回應，產生失敗。');
+                fileError.textContent = 'PPTX 產生失敗：伺服器沒有回應，請再試一次。';
             } finally {
                 btn.innerHTML = originalText;
                 btn.style.pointerEvents = 'auto';
@@ -1129,6 +1207,7 @@
         const prevPoints = (key) => (trend.brands[key]?.points || []).slice(0, trend.count);
 
         function tFmt(n) { return n.toLocaleString('zh-TW'); }
+        const tPct = v => Number(v).toFixed(1) + '%';
         const tickK = v => (v >= 1000 ? tFmt(v / 1000) + 'K' : v);
         function tAvg(a) { if (!a.length) return '0.0'; return (a.reduce((s,v)=>s+v,0)/a.length).toFixed(1); }
         function tSum(a) { return a.reduce((s,v)=>s+v,0); }
@@ -1149,10 +1228,8 @@
             });
             const showFpg   = p !== 'ecoco';
             const showEcoco = p !== 'fpg';
-            document.getElementById('kpiCardFpgReach').style.display  = showFpg   ? '' : 'none';
-            document.getElementById('kpiCardFpgEng').style.display    = showFpg   ? '' : 'none';
-            document.getElementById('kpiCardEcocoReach').style.display = showEcoco ? '' : 'none';
-            document.getElementById('kpiCardEcocoEng').style.display   = showEcoco ? '' : 'none';
+            document.getElementById('kpiCardFpg').style.display   = showFpg   ? '' : 'none';
+            document.getElementById('kpiCardEcoco').style.display = showEcoco ? '' : 'none';
             if (trend.months.length > 0) buildCharts();
             renderTrendsTable();
         }
@@ -1171,7 +1248,7 @@
                 const mark = pt.status === 'partial'
                     ? '<span class="block text-xs text-amber-800">部分貼文缺觸及，可能偏低</span>' : '';
                 return `<td class="text-right" style="${dim}">${tFmt(pt.reach)}${mark}</td>
-                    <td class="text-right" style="${dim}">${pt.engagement}%</td>`;
+                    <td class="text-right" style="${dim}">${tPct(pt.engagement)}</td>`;
             };
             document.getElementById('trendsTableBody').innerHTML = trendMonths().map((m, i) => `
                 <tr>
@@ -1182,7 +1259,7 @@
 
         /** note 可以是說明文字，或 deltaHtml 的結果 */
         function setTrendKpi(id, value, note) {
-            document.getElementById(id).textContent = value;
+            document.getElementById(id).innerHTML = value;
             document.getElementById(id + 'Delta').innerHTML = note;
         }
 
@@ -1195,7 +1272,7 @@
 
                 const curr = currPoints(key);
                 const prev = prevPoints(key);
-                if (curr.some(pt => pt.status === 'pending')) return setBoth('載入中…', '');
+                if (curr.some(pt => pt.status === 'pending')) return setBoth(SKELETON, '');
 
                 const ok = curr.filter(hasValue);
                 if (ok.length === 0) return setBoth('—', '抓取失敗');
@@ -1211,13 +1288,13 @@
                 else if ([...curr, ...prev].some(pt => pt.status === 'partial')) note = '部分觸及缺漏，暫不比較';
 
                 setTrendKpi(reachId, tFmt(reach), note || deltaHtml(change.percent(reach, tSum(prev.map(pt => pt.reach))), '上一期'));
-                setTrendKpi(engId, eng.toFixed(1) + '%', note || deltaHtml(change.points(eng, parseFloat(tAvg(prev.map(pt => pt.engagement)))), '上一期'));
+                setTrendKpi(engId, tPct(eng), note || deltaHtml(change.points(eng, parseFloat(tAvg(prev.map(pt => pt.engagement)))), '上一期'));
             });
         }
 
         const TREND_LOOK = {
-            fpg:   { name: '台塑便利家', color: '#FF5000', faded: 'rgba(255,80,0,0.5)' },
-            ecoco: { name: 'ECOCO',      color: '#059669', faded: 'rgba(5,150,105,0.5)' },
+            fpg:   { name: '台塑便利家', color: '#0057B7', faded: 'rgba(0,87,183,0.45)' },
+            ecoco: { name: 'ECOCO',      color: '#FF5000', faded: 'rgba(255,80,0,0.5)' },
         };
         const isBrandShown = (key) => trendFilter === 'all' || trendFilter === key;
 
@@ -1300,7 +1377,7 @@
 
             reachChartInst = drawTrendChart(reachChartInst, 'reachChart', 'line', labels, reachData,
                 tFmt, tickK);
-            engChartInst = drawTrendChart(engChartInst, 'engagementChart', 'bar', labels, engData, v => v + '%', v => v + '%');
+            engChartInst = drawTrendChart(engChartInst, 'engagementChart', 'bar', labels, engData, tPct, v => v + '%');
         }
 
         function drawTrendChart(chart, canvasId, type, labels, datasets, formatValue, formatTick) {
@@ -1387,8 +1464,8 @@
             if (isNewRange || trend.months.length === 0) {
                 document.getElementById('trendProgress').style.display = 'none';
                 Object.values(TREND_BRANDS).forEach((name) => {
-                    setTrendKpi(`kpi${name}Reach`, '載入中…', '');
-                    setTrendKpi(`kpi${name}Eng`, '載入中…', '');
+                    setTrendKpi(`kpi${name}Reach`, SKELETON, '');
+                    setTrendKpi(`kpi${name}Eng`, SKELETON, '');
                 });
             }
 
@@ -1494,7 +1571,6 @@
             document.getElementById('modeTrend').setAttribute('aria-pressed', String(mode === 'trend'));
             document.getElementById('modeCompare').setAttribute('aria-pressed', String(mode === 'compare'));
             document.getElementById('trendModePanel').style.display = mode === 'trend' ? '' : 'none';
-            document.getElementById('trendModeControls').style.display = mode === 'trend' ? '' : 'none';
             document.getElementById('compareModePanel').style.display = mode === 'compare' ? '' : 'none';
             if (mode === 'trend') {
                 document.getElementById('trendTitle').textContent = '趨勢總覽';
@@ -1504,7 +1580,6 @@
             } else {
                 document.getElementById('trendTitle').textContent = '期間比較';
                 document.getElementById('trendSubtitle').textContent = '選兩段期間，看期間 B 比期間 A 多了或少了多少';
-                document.getElementById('trendDateRange').textContent = '';
                 if (!document.getElementById('cmpStartA').value) setCmpQuick('lastMonth');
             }
         }
@@ -1539,22 +1614,21 @@
         const CMP_LOOK = { A: { color: '#78716c' }, B: { color: '#060E9F' } };
 
         function renderCmpKpis(a, b) {
-            const rate = v => `${v}%`;
             const { canCompareReach } = CompareSummary.describe(a, b);
             const note = (key, by) => (canCompareReach || key === 'totalPosts'
                 ? deltaHtml(by(b[key], a[key]), '期間 A') : '部分貼文缺觸及，暫不比較');
             const metrics = [
                 { name: '累計觸及', key: 'totalReach', by: change.percent, fmt: tFmt },
-                { name: '平均互動率', key: 'avgEngagement', by: change.points, fmt: rate },
+                { name: '平均互動率', key: 'avgEngagement', by: change.points, fmt: tPct },
                 { name: '貼文篇數', key: 'totalPosts', by: change.posts, fmt: tFmt },
                 { name: '單篇平均觸及', key: 'avgReachPerPost', by: change.percent, fmt: tFmt },
             ];
             document.getElementById('cmpKpiGrid').innerHTML = metrics.map(({ name, key, by, fmt }) => `
                 <div class="card p-4 md:p-5">
                     <p class="text-sm font-bold text-ink">${name}</p>
-                    <p class="flex flex-wrap items-baseline gap-x-2 mt-2"><span class="figure text-2xl">${fmt(b[key])}</span><span class="flex items-center gap-1 text-xs text-sub"><span class="dot dot-b"></span>期間 B</span></p>
+                    <p class="figure text-2xl mt-2">${fmt(b[key])}</p>
                     <p class="text-sm text-muted mt-1">${note(key, by)}</p>
-                    <p class="flex flex-wrap items-baseline gap-x-2 mt-3 pt-3 border-t border-line text-sm text-sub tabular-nums">${fmt(a[key])}<span class="flex items-center gap-1 text-xs"><span class="dot dot-a"></span>期間 A</span></p>
+                    <p class="flex flex-wrap justify-between gap-x-2 mt-3 pt-3 border-t border-line text-sm text-sub tabular-nums"><span>期間 A</span>${fmt(a[key])}</p>
                 </div>`).join('');
         }
 
@@ -1621,23 +1695,24 @@
                 });
             };
             cmpReachChartInst = draw(cmpReachChartInst, 'cmpReachChart', 'reach', tFmt, tickK);
-            cmpEngChartInst = draw(cmpEngChartInst, 'cmpEngChart', 'engagement', v => v + '%', v => v + '%');
+            cmpEngChartInst = draw(cmpEngChartInst, 'cmpEngChart', 'engagement', tPct, v => v + '%');
         }
 
         function renderCmpTopPosts(a, b) {
-            const rows = (posts, name) => posts.map((p, i) => {
+            const rows = (posts, name) => (posts.length === 0 ? '' : `<tr>
+                    <th scope="rowgroup" colspan="3" class="text-left !bg-white border-t border-line !pt-5 !pb-1"><span class="inline-flex items-center gap-2 text-sm text-ink"><span class="dot dot-${name.toLowerCase()}"></span>期間 ${name}</span></th>
+                </tr>`) + posts.map((p, i) => {
                 const title = escapeHtml(p.title);
-                return `<tr>
-                    <td class="whitespace-nowrap text-sub"><span class="inline-flex items-center gap-2"><span class="dot dot-${name.toLowerCase()}"></span>${name}・第 ${i + 1}</span></td>
-                    <td><span class="flex items-center gap-2 min-w-[6rem]"><span class="dot dot-${p.brandKey}"></span>${p.permalink
+                return `<tr class="${i === 0 ? '[&>td]:!border-t-0' : ''}">
+                    <td><span class="flex items-baseline gap-3 min-w-[6rem]"><span class="text-muted">${i + 1}</span><span>${p.permalink
                         ? `<a href="${escapeHtml(p.permalink)}" target="_blank" rel="noopener" class="font-medium text-ink hover:underline underline-offset-2">${title}</a>`
-                        : `<span class="font-medium text-ink">${title}</span>`}</span></td>
+                        : `<span class="font-medium text-ink">${title}</span>`}<span class="block text-xs text-muted mt-1">${TREND_LOOK[p.brandKey].name}</span></span></span></td>
                     <td class="text-right">${tFmt(p.reach)}</td>
-                    <td class="text-right">${p.engagementRate}%</td>
+                    <td class="text-right">${tPct(p.engagementRate)}</td>
                 </tr>`;
             }).join('');
             document.getElementById('cmpTopPostsBody').innerHTML = rows(b.topPosts, 'B') + rows(a.topPosts, 'A')
-                || '<tr><td colspan="4" class="text-center text-muted">兩段期間都沒有貼文</td></tr>';
+                || '<tr><td colspan="3" class="text-center text-muted">兩段期間都沒有貼文</td></tr>';
         }
 
         async function runCompare() {
@@ -1646,12 +1721,15 @@
             const eA = document.getElementById('cmpEndA').value;
             const sB = document.getElementById('cmpStartB').value;
             const eB = document.getElementById('cmpEndB').value;
-            if (!sA || !eA || !sB || !eB) return alert('請完整填入兩個期間的起訖日期');
-            if (new Date(sA) > new Date(eA) || new Date(sB) > new Date(eB)) return alert('起始日不可晚於結束日');
+            const errEl = document.getElementById('cmpError');
+            const invalid = !sA || !eA || !sB || !eB ? '請填完兩段期間的開始與結束日期。'
+                : sA > eA || sB > eB ? '開始日期晚於結束日期，請調整。' : '';
+            errEl.textContent = invalid;
+            errEl.style.display = invalid ? 'block' : 'none';
+            if (invalid) return;
             cmpRunning = true;
             const btn = document.getElementById('cmpRunBtn');
             btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>比較中…';
-            document.getElementById('cmpError').style.display = 'none';
             document.getElementById('cmpResults').style.display = 'none';
             document.getElementById('cmpLoading').style.display = 'block';
             try {
@@ -1672,7 +1750,6 @@
                 renderCmpTopPosts(a, b);
             } catch (err) {
                 document.getElementById('cmpLoading').style.display = 'none';
-                const errEl = document.getElementById('cmpError');
                 errEl.textContent = (err.message || '無法連線伺服器');
                 errEl.style.display = 'block';
             } finally {
