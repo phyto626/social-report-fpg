@@ -34,7 +34,7 @@ async function slides(a) {
 const CATEGORY = { category: '補充方式', emoji: '📍', percentage: 60, representativeComments: ['「哪裡可以補充？」', 'AI 自己編的留言'], suggestion: '整理站點清單' };
 
 test('留言沒有分析成功時，只寫留言數，不放範例', () => {
-  const count = '本期共有 20 則留言，內容未經分析。';
+  const count = '本期共有 20 則留言（含品牌自己的回覆），內容未經分析。';
   for (const commentInsights of [null, { source: 'error', totalRaw: 9, totalValid: 5, summary: '請確認 GEMINI_API_KEY 是否正確' }, { source: 'gemini', categories: [] }]) {
     const { comments } = buildReportContent(analysis(ten(), { commentInsights }));
     assert.deepEqual(comments, { kind: 'none', note: count, items: [], summary: '' });
@@ -119,7 +119,7 @@ test('觸及分布：前三名佔三分之一以上才寫進結論', () => {
 test('貼文名稱用內文第一句，排名把缺觸及的放最後，內容會跳脫 HTML', () => {
   const a = analysis([
     post(0, { reach: 0 }),
-    post(1, { message: '#品牌\n🎉 <b>開站</b> & 好禮\n內文', totalEngagement: 50 }),
+    post(1, { message: '#品牌\n🎉🙌🏻 <b>開站</b>  & 好禮\n內文', totalEngagement: 50 }),
     post(2, { message: '#只有標籤', permalink: 'javascript:alert(1)' }),
   ]);
   const { posts } = buildReportContent(a);
@@ -127,6 +127,18 @@ test('貼文名稱用內文第一句，排名把缺觸及的放最後，內容�
   const page = html(a);
   assert.ok(page.includes('&lt;b&gt;開站&lt;/b&gt; &amp; 好禮'));
   assert.ok(!page.includes('<b>開站') && !page.includes('javascript:'));
+});
+
+test('PPTX 截短文字時不會超過行數，也不會把表情符號切成一半', () => {
+  const { fit } = PptxBuilder;
+  assert.equal(fit('一二三四五六', 1, 12), '一二三四五六');
+  assert.equal(fit('一二三四五六七', 1, 12), '一二三四五…');
+  assert.equal(fit('一\n二\n三', 1, 12, 2), '一…');
+  for (let n = 1; n < 12; n++) {
+    const text = fit('👇🏻'.repeat(12), n / 6, 12);
+    assert.ok(text.isWellFormed(), text);
+    assert.equal(text.replace(/👇🏻/gu, ''), '…');
+  }
 });
 
 test('AI 沒有結果時，產報畫面會說明原因', () => {

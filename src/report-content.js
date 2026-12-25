@@ -51,7 +51,8 @@ function dateTime(iso) {
 function postName(post) {
   const lines = (post.message || '').split('\n').map((line) => line
     .replace(/#[^\s#]+/g, '')
-    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u200d\ufe0f\u20e3]/gu, '')
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u200d\ufe0f\u20e3]/gu, '')
+    .replace(/\s+/g, ' ')
     .trim());
   const name = lines.find((line) => /[\p{L}\p{N}]{2}/u.test(line)) || post.title || '（無文字內容）';
   const chars = [...name];
@@ -209,7 +210,7 @@ function commentInsights(analysis) {
   }
   const note = ci?.source === 'insufficient'
     ? `有效留言只有 ${ci.totalValid} 則（原始 ${ci.totalRaw} 則），數量太少，沒有分類。`
-    : `本期共有 ${num(sum(analysis.posts, (p) => p.comments || 0))} 則留言，內容未經分析。`;
+    : `本期共有 ${num(sum(analysis.posts, (p) => p.comments || 0))} 則留言（含品牌自己的回覆），內容未經分析。`;
   return { kind: 'none', note, items: [], summary: '' };
 }
 
@@ -247,7 +248,7 @@ function buildReportContent(analysis, selected = analysis.sections) {
       { label: '貼文篇數', value: num(kpi.totalPosts) },
       { label: '追蹤人數', value: num(kpi.followersCount) },
     ],
-    topPost: topPost && { ...topPost, message: analysis.posts.find((p) => p.id === topPost.id).message || '' },
+    topPost: topPost && { ...topPost, message: (analysis.posts.find((p) => p.id === topPost.id).message || '').trim().replace(/\n\s*\n+/g, '\n') },
     reach,
     media: { types: media, note: mediaNote(media) },
     posts: ranked,

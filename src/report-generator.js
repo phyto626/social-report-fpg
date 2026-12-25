@@ -97,7 +97,7 @@ class ReportGenerator {
         <div>
           <h3>${postLink(post)}</h3>
           <p class="meta">${post.date} 發布</p>
-          <p class="excerpt">${escapeHtml(post.message.trim())}</p>
+          <p class="excerpt">${escapeHtml(post.message)}</p>
         </div>
         <dl>${list(stats, ([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`)}</dl>
       </div>`;

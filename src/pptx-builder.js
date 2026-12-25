@@ -21,23 +21,25 @@ const WIDTH = 8.8;
 const BODY_TOP = 1.4;
 const MAX_POSTS = 8;
 
-/** 估算文字寬度後截短；中文算一個字寬，英數約 0.56 */
+const characters = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
+
+/** 估算文字寬度後截短；中文算一個字寬，英數約 0.56。以完整字元為單位，才不會把表情符號切成一半 */
 function fit(text, width, size, lines = 1) {
   const perLine = Math.floor((width * 72) / size) - (lines > 1 ? 1 : 0);
   let line = 1;
   let used = 0;
-  let out = '';
-  for (const char of String(text).trim()) {
+  const out = [];
+  for (const { segment: char } of characters.segment(String(text).trim())) {
     const w = char === '\n' ? 0 : /[\u0000-\u00ff]/.test(char) ? 0.56 : 1;
     if (char === '\n' || used + w > perLine) {
       line += 1;
       used = 0;
-      if (line > lines) return `${out.trimEnd().slice(0, -1)}…`;
+      if (line > lines) return `${out.slice(0, -1).join('').trimEnd()}…`;
     }
     used += w;
-    out += char;
+    out.push(char);
   }
-  return out;
+  return out.join('');
 }
 
 class PptxBuilder {
@@ -150,7 +152,7 @@ class PptxBuilder {
       { text: fit(post.name, 5.2, 14, 2), options: { bold: true, breakLine: true } },
       { text: `${post.date} 發布`, options: { fontSize: 12, color: MUTED } },
     ], LEFT, BODY_TOP, 5.2, 0.8);
-    this.text(slide, fit(post.message.replace(/\n\s*\n+/g, '\n'), 5.2, 12, 10), LEFT, 2.25, 5.2, 2.75, { fontSize: 12, color: SUB, lineSpacingMultiple: 1.25 });
+    this.text(slide, fit(post.message, 5.2, 12, 10), LEFT, 2.25, 5.2, 2.75, { fontSize: 12, color: SUB, lineSpacingMultiple: 1.25 });
 
     const stats = [['互動率', percent(post.rate)], ['觸及', num(post.reach)], ['互動', num(post.engagement)], ['素材', post.mediaType]];
     const x = 6.4;
@@ -283,3 +285,4 @@ class PptxBuilder {
 }
 
 module.exports = PptxBuilder;
+module.exports.fit = fit;
