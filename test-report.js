@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const DataAnalyzer = require('./src/data-analyzer');
 const ReportGenerator = require('./src/report-generator');
+const { buildReportContent } = require('./src/report-content');
 
 // 模擬數據
 const mockData = {
@@ -25,8 +26,8 @@ const mockData = {
     { id: '7', title: '門市活動花絮', message: '🎉 上週末門市活動花絮！\n\n感謝所有來參加「環保洗衣工作坊」的朋友們！大家一起學習如何正確洗衣，還有 DIY 天然香氛球活動。\n\n下次活動預告：4/5 親子環保日', mediaType: '相簿', reach: 3200, reactions: 150, comments: 38, shares: 15, totalEngagement: 203, engagementRate: 203/3200, createdTime: '2026-03-25T12:00:00+08:00', permalink: 'https://facebook.com/post/7', picture: '' },
     { id: '8', title: '#月底特惠 #買多省多', message: '💰 月底加碼！\n\n3/28-3/31 補充滿 500 送環保購物袋乙個！\n數量有限，送完為止～\n\n#月底特惠 #買多省多', mediaType: '照片', reach: 7500, reactions: 290, comments: 72, shares: 85, totalEngagement: 447, engagementRate: 447/7500, createdTime: '2026-03-28T15:00:00+08:00', permalink: 'https://facebook.com/post/8', picture: '' },
   ],
-  year: 2026,
-  month: 3,
+  startDate: '2026-03-01',
+  endDate: '2026-03-31',
 };
 
 console.log('🧪 開始測試報告生成...\n');
@@ -41,7 +42,7 @@ console.log(`  追蹤人數：${result.kpi.followersCount}`);
 console.log(`  總觸及：${result.kpi.totalReach.toLocaleString()}`);
 console.log(`  平均互動：${result.kpi.avgEngagement}`);
 console.log(`  整體互動率：${(result.kpi.overallEngagementRate * 100).toFixed(2)}%`);
-console.log(`  最高互動貼文：${result.topPost.title}`);
+console.log(`  最高互動貼文：${buildReportContent(result).topPost.name}`);
 console.log('');
 
 // Step 2: 生成 HTML 報告

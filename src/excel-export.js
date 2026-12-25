@@ -4,6 +4,9 @@
  */
 const ExcelJS = require('exceljs');
 const path = require('path');
+const { TIME_ZONE } = require('./period-utils');
+
+const fmtTime = (t) => new Date(t).toLocaleString('zh-TW', { timeZone: TIME_ZONE });
 
 async function exportToExcel(data, outputDir, prevPeriod) {
   const workbook = new ExcelJS.Workbook();
@@ -54,7 +57,7 @@ async function exportToExcel(data, outputDir, prevPeriod) {
       shares: post.shares,
       totalEngagement: post.totalEngagement,
       engagementRate: post.engagementRate,
-      createdTime: new Date(post.createdTime).toLocaleString('zh-TW'),
+      createdTime: fmtTime(post.createdTime),
       permalink: post.permalink,
     });
   });
@@ -106,7 +109,7 @@ async function exportToExcel(data, outputDir, prevPeriod) {
 
   wsKpi.addRow({ metric: '總互動次數', value: kpi.totalEngagement });
   wsKpi.addRow({ metric: '平均互動次數', value: kpi.avgEngagement });
-  wsKpi.addRow({ metric: '報告期間', value: `${data.year}年${data.month}月` });
+  wsKpi.addRow({ metric: '報告期間', value: `${data.startDate} ~ ${data.endDate}` });
   wsKpi.addRow({ metric: '粉專名稱', value: data.pageInfo.name });
 
   wsKpi.getColumn('value').numFmt = '#,##0';
@@ -132,9 +135,9 @@ async function exportToExcel(data, outputDir, prevPeriod) {
     if (post.commentsList && post.commentsList.length > 0) {
       post.commentsList.forEach(c => {
         wsComments.addRow({
-          postDate: new Date(post.createdTime).toLocaleString('zh-TW'),
+          postDate: fmtTime(post.createdTime),
           postSummary: (post.message || '').substring(0, 30).replace(/\n/g, ' ') + '...',
-          commentDate: new Date(c.createdTime).toLocaleString('zh-TW'),
+          commentDate: fmtTime(c.createdTime),
           commentMsg: c.message
         });
       });
@@ -142,7 +145,7 @@ async function exportToExcel(data, outputDir, prevPeriod) {
   });
 
   // 儲存檔案
-  const fileName = `${data.pageInfo.name || '粉專'}_${data.year}-${String(data.month).padStart(2, '0')}_貼文數據.xlsx`;
+  const fileName = `${data.pageInfo.name || '粉專'}_${data.startDate}_to_${data.endDate}_貼文數據.xlsx`;
   const filePath = path.join(outputDir, fileName);
 
   await workbook.xlsx.writeFile(filePath);

@@ -1,430 +1,517 @@
-const PptxGenJS = require("pptxgenjs");
+/**
+ * PPTX 簡報：只負責排版，文字與數字來自 report-content.js，和 HTML 報告一致
+ *
+ * 投影片是固定大小，放不下的文字一律先截短（fit），不讓它疊到別的內容或超出頁面。
+ * 顏色與字型寫進簡報的佈景主題，在 PowerPoint 的「設計 > 變化」就能整份一起換。
+ */
+const fs = require('fs');
+const PizZip = require('pizzip');
+const PptxGenJS = require('pptxgenjs');
+const { buildReportContent, num, percent } = require('./report-content');
 
-/** 擷取前 n 句（句尾：。！？.!?）；若全文不足 n 個句號則回傳整理後的全文。 */
-function takeFirstSentences(text, n = 2) {
-  if (!text || typeof text !== "string") return "";
-  const t = text.replace(/\r\n/g, "\n").replace(/\n\s*\n/g, "\n").trim();
-  if (!t) return "";
-  const re = /[。！？.!?]/g;
-  let count = 0;
-  let cut = -1;
-  let m;
-  while ((m = re.exec(t)) !== null) {
-    count++;
-    cut = m.index + 1;
-    if (count >= n) return t.slice(0, cut).trim();
+const FONT = 'Noto Sans TC';
+const WARN = '92400E';
+const WHITE = 'FFFFFF';
+
+// 品牌色：primary 用在數字與色塊，highlight 標出圖表裡的重點，bar 是其餘長條
+const BRANDS = {
+  ecoco: {
+    ink: '0B1033', sub: '4A5078', line: 'C9D0F0', tint: 'EEF1FB', bar: 'B4BCE8', primary: '060E9F', highlight: 'FF5000',
+    onPrimary: { highlight: 'FFCE00', bar: '8D96DB' },
+    cover: { background: '060E9F', title: WHITE, text: WHITE, bar: '3D46C2', highlight: 'FF5000' },
+    extra: ['FFCE00', '8D96DB', '4A5078'],
+  },
+  fpg: {
+    ink: '0B2740', sub: '48626B', line: 'C5DDE3', tint: 'D4EAED', bar: 'A9CDD3', primary: '0057B7', highlight: '0057B7',
+    onPrimary: { highlight: WHITE, bar: '7FB0E0' },
+    cover: { background: 'D4EAED', title: '0057B7', text: '0B2740', bar: 'A9CDD3', highlight: '0057B7' },
+    extra: ['FFA000', '00A0BB', '5CBEB2'],
+  },
+};
+
+// 版面單位是英吋，整頁 13.33 x 7.5；內容放在 TOP 到 BOTTOM 之間
+const PAGE_W = 13.333;
+const PAGE_H = 7.5;
+const LEFT = 0.75;
+const WIDTH = 11.83;
+const RIGHT = LEFT + WIDTH;
+const TOP = 2;
+const BOTTOM = 6.55;
+const GAP = 0.4;
+const MAX_POSTS = 8;
+const LINE_HEIGHT = 1.25;
+
+const characters = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
+const charWidth = (char) => (/[\u0000-\u00ff]/.test(char) ? 0.56 : 1);
+
+/** 估算文字寬度後截短；中文算一個字寬，英數約 0.56。以完整字元為單位，才不會把表情符號切成一半 */
+function fit(text, width, size, lines = 1) {
+  const perLine = Math.floor((width * 72) / size) - (lines > 1 ? 1 : 0);
+  let line = 1;
+  let used = 0;
+  const out = [];
+  for (const { segment: char } of characters.segment(String(text).trim())) {
+    const w = char === '\n' ? 0 : charWidth(char);
+    if (char === '\n' || used + w > perLine) {
+      line += 1;
+      used = 0;
+      if (line > lines) return `${out.slice(0, -1).join('').trimEnd()}…`;
+    }
+    used += w;
+    out.push(char);
   }
-  return t;
+  return out.join('');
 }
 
+/** 數字太長時縮小字級，維持在同一行 */
+function numberSize(text, width, max) {
+  const units = [...text].reduce((total, char) => total + (/[,.]/.test(char) ? 0.32 : char === '%' ? 0.95 : 0.63), 0);
+  return Math.min(max, Math.floor((width * 72) / units));
+}
 
-// 上一期觸及對照文字（供 KPI 卡片使用）
-function prevReachText(p) {
-  if (!p) return '';
-  const name = p.type === 'month' ? `${p.label}觸及` : '前一期觸及';
-  if (!p.available || !p.reliable) return `${name}：資料不足`;
-  const pct = p.reachDeltaPct;
-  const arrow = pct > 0.5 ? '▲' : pct < -0.5 ? '▼' : '—';
-  const d = Math.abs(pct) <= 0.5 ? '持平' : `${arrow}${Math.abs(pct).toFixed(1)}%`;
-  return `${name} ${p.totalReach.toLocaleString()}（${d}）`;
+/** 把品牌色與字型寫進佈景主題；pptxgenjs 只會寫入英文字型 */
+function applyTheme(buffer, brandName, brand) {
+  const zip = new PizZip(buffer);
+  const file = 'ppt/theme/theme1.xml';
+  const colors = {
+    dk1: brand.ink, lt1: WHITE, dk2: brand.sub, lt2: brand.tint,
+    accent1: brand.primary, accent2: brand.highlight, accent3: brand.bar,
+    accent4: brand.extra[0], accent5: brand.extra[1], accent6: brand.extra[2],
+    hlink: brand.primary, folHlink: brand.sub,
+  };
+  const scheme = Object.entries(colors).map(([name, hex]) => `<a:${name}><a:srgbClr val="${hex}"/></a:${name}>`).join('');
+  zip.file(file, zip.file(file).asText()
+    .replace(/<a:clrScheme[\s\S]*?<\/a:clrScheme>/, `<a:clrScheme name="Brand">${scheme}</a:clrScheme>`)
+    .replaceAll('<a:ea typeface=""/>', `<a:ea typeface="${FONT}"/>`)
+    .replaceAll('<a:font script="Hant" typeface="新細明體"/>', '<a:font script="Hant" typeface="微軟正黑體"/>'));
+  // 資料夾項目沒有用處，部分雲端服務還會因此打不開檔案
+  Object.keys(zip.files).filter((name) => name.endsWith('/')).forEach((name) => delete zip.files[name]);
+  return zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
 }
 
 class PptxBuilder {
-  constructor(templatePath) {
-    // 捨棄原本 docxtemplater 的 template 讀取，改採完全從無到有繪製
-    // 為了相容原本 server.js 呼叫，保留建構子簽名
+  /** @param {{loadImages?: (posts: object[]) => Promise<Map>}} [options] loadImages 取得貼文圖片；省略時簡報不放圖 */
+  constructor({ loadImages = async () => new Map() } = {}) {
+    this.loadImages = loadImages;
   }
 
-  async generate(data, outputPath) {
-    let pres = new PptxGenJS();
-    pres.layout = 'LAYOUT_16x9'; // 10 x 5.625 inches
+  /** @param {object} [selectedSections] 要放進簡報的區塊；省略時用產報當時的選擇 */
+  async generate(analysis, outputPath, selectedSections) {
+    this.content = buildReportContent(analysis, selectedSections);
+    const { brandKey, brandName, sections, topPost, reach, insights, comments } = this.content;
+    this.brand = BRANDS[brandKey];
+    this.pres = new PptxGenJS();
+    this.pres.layout = 'LAYOUT_WIDE';
+    this.pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
+    const { text1, text2, background2, accent1, accent2, accent3 } = this.pres.SchemeColor;
+    this.color = { ink: text1, sub: text2, tint: background2, primary: accent1, highlight: accent2, bar: accent3 };
+    this.defineLayouts();
 
-    // 色彩常數定義
-    // 色彩與品牌邏輯 (根據品牌名稱切換)
-    const brandName = data.brandName || data.pageInfo?.name || '品牌名稱';
-    const isEcoco = brandName.toLowerCase().includes('ecoco') || brandName.toLowerCase().includes('eco');
-    
-    // 定義品牌色系 (PptxGenJS 用 RRGGBB 無 #)
-    const COLOR_PRIMARY = isEcoco ? "060E9F" : "0057B7";     // 深藍
-    const COLOR_SECONDARY = isEcoco ? "FF5000" : "FFA000";   // 橘色/琥珀色
-    const COLOR_ACCENT = isEcoco ? "FFCE00" : "5CBEB2";      // 黃色/青色
-    const COLOR_TEXT = "333333";
-    const COLOR_TEXT_LIGHT = "777777";
-    const COLOR_BG_PAPER = "F4F4F4"; // 參考圖的淺灰底色
-    const COLOR_BG_WHITE = "FFFFFF";
+    const wanted = [sections.topPost && topPost, ...(sections.content ? reach.top : [])].filter(Boolean);
+    this.images = await this.loadImages([...new Map(wanted.map((p) => [p.id, p])).values()]);
 
-    // 共用頁首/頁尾設定
-    pres.defineSlideMaster({
-      title: "MASTER_SLIDE",
-      background: { fill: COLOR_BG_WHITE },
-      margin: [0.5, 0.5, 0.5, 0.5],
-      objects: [
-        { rect: { x: 0, y: 0, w: '100%', h: 0.1, fill: COLOR_PRIMARY } },
-        { text: { text: `${brandName} Social Analytics`, options: { x: 0.5, y: 5.2, w: 4, h: 0.3, fontSize: 10, color: "888888", fontFace: "Arial" } } },
-      ]
-    });
-
-    const startDate = data.startDate || '';
-    const endDate = data.endDate || '';
-    const kpi = data.kpi || {};
-    const topPost = data.topPost || {};
-
-    // ----------------------------------------------------------------------
-    // Slide 1: 封面 (參照 UI 簡約風格重新製作)
-    // ----------------------------------------------------------------------
-    let slide1 = pres.addSlide();
-    slide1.background = { fill: COLOR_BG_PAPER };
-    
-    // 1. 左側垂直分隔線
-    slide1.addShape(pres.ShapeType.line, { 
-      x: 3.2, y: 0.5, w: 0, h: 4.6, 
-      line: { color: "CCCCCC", width: 1 } 
-    });
-    
-    // 2. 裝飾性幾何圖形 (疊合圓圈) - 放置在分隔線上
-    const circleSize = 0.45;
-    const circleX = 3.2 - (circleSize / 2);
-    slide1.addShape(pres.ShapeType.ellipse, { x: circleX, y: 0.8, w: circleSize, h: circleSize, line: { color: "666666", width: 1 } });
-    slide1.addShape(pres.ShapeType.ellipse, { x: circleX, y: 0.95, w: circleSize, h: circleSize, line: { color: "999999", width: 1 } });
-    slide1.addShape(pres.ShapeType.ellipse, { x: circleX, y: 1.1, w: circleSize, h: circleSize, line: { color: "CCCCCC", width: 1 } });
-    
-    // 3. 左側文字 (品牌與報告類型)
-    slide1.addText(brandName.toUpperCase(), { 
-      x: 0.5, y: 0.8, w: 2.5, h: 0.4, 
-      fontSize: 14, fontFace: "Arial", color: COLOR_TEXT, bold: false, align: 'right' 
-    });
-    slide1.addText("MONTHLY PERFORMANCE\nREPORT", { 
-      x: 0.5, y: 4.4, w: 2.5, h: 0.6, 
-      fontSize: 10, fontFace: "Arial", color: COLOR_TEXT_LIGHT, align: 'right', lineSpacing: 12 
-    });
-    
-    // 4. 右側文字 (主標題)
-    const displayMonth = startDate ? new Date(startDate).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase() : 'REPORT DATA';
-    
-    slide1.addText("SOCIAL MEDIA\nMARKETING\nREPORT", { 
-      x: 3.6, y: 1.5, w: 6, h: 2.5, 
-      fontSize: 48, fontFace: "Arial Black", color: COLOR_PRIMARY, bold: true, lineSpacing: 45 
-    });
-    
-    slide1.addText(brandName, { 
-      x: 3.6, y: 4.1, w: 5, h: 0.4, 
-      fontSize: 22, fontFace: "Arial", color: COLOR_TEXT, bold: false 
-    });
-    
-    // 5. 右上與右下資訊
-    slide1.addText(displayMonth, { 
-      x: 7.5, y: 0.8, w: 2, h: 0.4, 
-      fontSize: 12, fontFace: "Arial", color: COLOR_TEXT_LIGHT, align: 'right' 
-    });
-    
-    slide1.addText("PAGE 1", { 
-      x: 7.5, y: 4.6, w: 2, h: 0.4, 
-      fontSize: 12, fontFace: "Arial", color: COLOR_TEXT_LIGHT, align: 'right' 
-    });
-
-    // 6. 最右側垂直文字
-    slide1.addText("PREPARED FOR " + brandName.toUpperCase(), { 
-      x: 8.8, y: 2.5, w: 2.0, h: 0.3, 
-      fontSize: 9, fontFace: "Arial", color: "BBBBBB", align: 'right', rotate: 270 
-    });
-    
-    // ----------------------------------------------------------------------
-    // Slide 2: 整體數據概覽 (4 格 KPI 卡片＋本期最高互動貼文 Highlight)
-    // ----------------------------------------------------------------------
-    let slide2 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide2.addText("整體數據概覽 Overall Performance", { x: 0.5, y: 0.3, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-    
-    // 4 KPI Cards
-    const kpiData = [
-      { label: "總貼文篇數", val: `${kpi.totalPosts || 0} 篇`, color: COLOR_PRIMARY },
-      { label: "總觸及人數", val: (kpi.totalReach || 0).toLocaleString(), color: COLOR_SECONDARY, sub: prevReachText(data.prevPeriod) },
-      { label: "平均互動次數", val: (kpi.avgEngagement || 0).toLocaleString(), color: COLOR_ACCENT },
-      { label: "整體互動率", val: `${((kpi.overallEngagementRate || 0) * 100).toFixed(2)}%`, color: COLOR_PRIMARY }
-    ];
-    
-    const cardW = 2.1;
-    const cardGap = 0.2;
-    const startX = 0.5;
-
-    kpiData.forEach((item, idx) => {
-      const cx = startX + (idx * (cardW + cardGap));
-      // Card Background
-      slide2.addShape(pres.ShapeType.roundRect, { x: cx, y: 1.1, w: cardW, h: 1.2, fill: COLOR_BG_WHITE, rectRadius: 0.1, line: {color: "E2E8F0", width: 1} });
-      // Label
-      slide2.addText(item.label, { x: cx, y: 1.2, w: cardW, h: 0.3, fontSize: 11, color: "666666", align: 'center', fontFace: 'Arial' });
-      // Value
-      slide2.addText(item.val, { x: cx, y: 1.45, w: cardW, h: 0.5, fontSize: 24, bold: true, color: item.color, align: 'center', fontFace: 'Arial' });
-      if (item.sub) {
-        slide2.addText(item.sub, { x: cx, y: 1.95, w: cardW, h: 0.3, fontSize: 9, color: "666666", align: 'center', fontFace: 'Arial' });
-      }
-    });
-
-    // Top Post Highlight
-    slide2.addText("🏆 本期互動之星", { x: 0.5, y: 2.7, w: 9, h: 0.5, fontSize: 18, bold: true, color: COLOR_PRIMARY });
-    
-    // Highlight Container (稍微加高到 1.9，底部留白縮減)
-    slide2.addShape(pres.ShapeType.roundRect, { x: 0.5, y: 3.2, w: 9, h: 1.9, fill: isEcoco ? "F0F4FF" : "F0F7FF", line: { color: COLOR_PRIMARY, width: 1 }, rectRadius: 0.1 });
-    
-    // Top Post Content：簡報只顯示前兩句摘要（全文見 HTML）；單句過長仍設字數上限
-    const rawMsg = topPost.message ? String(topPost.message) : "";
-    let topPostMsg = rawMsg.trim()
-      ? takeFirstSentences(rawMsg, 2)
-      : "尚無文字內容";
-    if (!topPostMsg) topPostMsg = "尚無文字內容";
-    topPostMsg = topPostMsg.substring(0, 400);
-
-    slide2.addText(topPostMsg, { 
-      x: 0.8, y: 3.3, w: 8.4, h: 1.3, 
-      fontSize: 12, color: COLOR_TEXT, valign: 'top', fontFace: 'Arial',
-      shrinkText: true // 關鍵：文字過多時自動縮小字級
-    });
-    
-    // Stats Bar (位置微調下移)
-    let rate = topPost.reach && topPost.reach > 0 ? ((topPost.totalEngagement / topPost.reach) * 100).toFixed(2) : '0';
-    let statTxt = [
-        { text: "素材型式：", options: { color: "666666" } },
-        { text: (topPost.mediaType || "照片") + "   ", options: { bold: true, color: COLOR_PRIMARY } },
-        { text: "觸及人數：", options: { color: "666666" } },
-        { text: (topPost.reach || 0).toLocaleString() + "   ", options: { bold: true, color: COLOR_PRIMARY } },
-        { text: "互動率：", options: { color: "666666" } },
-        { text: rate + "%", options: { bold: true, color: COLOR_SECONDARY } }
-    ];
-    
-    slide2.addText(statTxt, { x: 0.8, y: 4.65, w: 8.4, h: 0.4, fontSize: 13, align: 'left', fontFace: 'Arial' });
-
-    // ----------------------------------------------------------------------
-    // Slide 3: 各主題互動率排名
-    // ----------------------------------------------------------------------
-    let slide3 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide3.addText("主題內容表現分析", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-
-    let rowsTop = [];
-    rowsTop.push([{ text: "排名", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "主題分類 (Topic)", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "平均觸及", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "互動率表現", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } }]);
-    
-    let topics = data.topicAnalysis || [];
-    topics.slice(0, 7).forEach((t, i) => {
-      rowsTop.push([
-        { text: `${i + 1}`, options: { align: 'center' } },
-        { text: t.topic },
-        { text: (t.avgReach || 0).toLocaleString(), options: { align: 'center' } },
-        { text: `${(t.engagementRate * 100).toFixed(2)}%`, options: { align: 'center', color: COLOR_SECONDARY, bold: true } }
-      ]);
-    });
-    
-    if (rowsTop.length > 1) {
-      slide3.addTable(rowsTop, { x: 0.5, y: 1.3, w: 9, colW: [0.8, 4.2, 2, 2], border: { type: 'solid', color: 'EEEEEE' }, fontSize: 13, rowH: 0.45, valign: 'middle' });
+    this.cover();
+    if (sections.kpi) this.summary();
+    if (sections.topPost && topPost) this.topPost();
+    if (sections.content) {
+      if (reach.timeline.length) this.distribution();
+      this.media();
     }
+    if (sections.posts) this.posts();
+    if (sections.insights && insights.items.length) this.insights();
+    if (sections.comments && comments.items.length) this.comments();
+    if (sections.plan) this.plan();
 
-    // ----------------------------------------------------------------------
-    // Slide 4: 素材型式與洞察
-    // ----------------------------------------------------------------------
-    let slide4 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide4.addText("素材型式效能分析", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-
-    let rowsFmt = [];
-    rowsFmt.push([{ text: "素材型式", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "篇數", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "平均觸及", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "平均互動率", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } }]);
-    
-    let formats = data.mediaAnalysis || [];
-    formats.forEach(f => {
-      rowsFmt.push([
-        { text: f.type },
-        { text: `${f.count || 0}`, options: { align: 'center' } },
-        { text: (f.avgReach || 0).toLocaleString(), options: { align: 'center' } },
-        { text: (f.engagementRate * 100).toFixed(2) + "%", options: { align: 'center', fontFace: 'Arial Bold', color: COLOR_SECONDARY } }
-      ]);
-    });
-    if (rowsFmt.length > 1) {
-      slide4.addTable(rowsFmt, { x: 0.5, y: 1.2, w: 5.5, colW: [1.5, 0.8, 1.5, 1.7], border: { type: 'solid', color: 'EEEEEE' }, fontSize: 12, rowH: 0.45, valign: 'middle' });
-    }
-
-    // Insight Card
-    slide4.addShape(pres.ShapeType.roundRect, { x: 6.3, y: 1.2, w: 3.2, h: 3.5, fill: "F9FAFB", line: { color: "CBD5E1", width: 1 }, rectRadius: 0.1 });
-    slide4.addText("📌 數據洞察點分析", { x: 6.5, y: 1.4, w: 2.8, h: 0.4, fontSize: 16, bold: true, color: COLOR_PRIMARY });
-    
-    let insightTxt = "1. 當月表現最佳素材為：" + (formats[0]?.type || "照片") + "\n\n2. 建議下月增加相關內容比例，以維持穩定的觸及表現。\n\n3. 如果長影音互動率較高，建議強化影片腳本的開頭鉤子。";
-    slide4.addText(insightTxt, { x: 6.5, y: 1.9, w: 2.8, h: 2.5, fontSize: 12, color: COLOR_TEXT, valign: 'top', lineSpacing: 18 });
-
-    // ----------------------------------------------------------------------
-    // Slide 5: 全貼文表現明細 (精選前 8 名)
-    // ----------------------------------------------------------------------
-    let slide5 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide5.addText("全貼文表現明細 (Top High Engagement)", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-
-    let rowsAll = [];
-    rowsAll.push([{ text: "#", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "內容摘要", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "分類", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "觸及", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "互動", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                  { text: "互動率", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } }]);
-
-    const posts = data.posts || [];
-    posts.slice(0, 8).forEach((p, i) => {
-      let shortMsg = p.message ? p.message.substring(0, 20).replace(/\n/g, ' ') + "..." : "無文字";
-      let prate = p.reach ? ((p.totalEngagement / p.reach) * 100).toFixed(2) + "%" : "0%";
-      rowsAll.push([
-        { text: `${i + 1}`, options: { align: 'center' } },
-        { text: shortMsg },
-        { text: p.title || '一般' },
-        { text: (p.reach || 0).toLocaleString(), options: { align: 'right' } },
-        { text: (p.totalEngagement || 0).toLocaleString(), options: { align: 'right' } },
-        { text: prate, options: { align: 'right', color: COLOR_SECONDARY, bold: true } }
-      ]);
-    });
-
-    if (rowsAll.length > 1) {
-      slide5.addTable(rowsAll, { x: 0.5, y: 1.2, w: 9, colW: [0.5, 4.0, 1.2, 1.1, 1.1, 1.1], border: { type: 'solid', color: 'EEEEEE' }, fontSize: 11, rowH: 0.38, valign: 'middle' });
-    }
-
-    // ----------------------------------------------------------------------
-    // Slide 6: 受歡迎內容特徵歸納 (AI Insights)
-    // ----------------------------------------------------------------------
-    let slide6 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide6.addText("受歡迎內容特徵歸納", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-
-    let insightCards = [];
-    if (data.aiInsights && data.aiInsights.source === 'gemini' && Array.isArray(data.aiInsights.insights) && data.aiInsights.insights.length > 0) {
-      insightCards = data.aiInsights.insights.slice(0, 4).map(card => ({
-        emoji: card.emoji || '💡',
-        label: card.label || '洞察',
-        title: card.title || '洞察重點',
-        isNew: card.isNew || false,
-        tips: (card.actionTips || []).slice(0, 3).map(tip => `✅ ${tip}`).join('\n')
-      }));
-    } else {
-      let rawInsights = data.insights || [];
-      insightCards = rawInsights.slice(0, 4).map(card => ({
-        emoji: card.emoji || '💡',
-        label: card.label || '內容策略',
-        title: card.title || '強化品牌與消費者連結',
-        isNew: false,
-        tips: card.description || ''
-      }));
-      // Fallback 確保有內容
-      if (insightCards.length === 0) {
-        insightCards = [
-          { emoji: '💡', label: '內容策略', title: '強化品牌與消費者的情感連結', isNew: false, tips: '✅ 鼓勵用戶留言分享經驗\n✅ 加入互動問答' },
-          { emoji: '⏰', label: '發文時間', title: '觀測受眾最活躍時間段進行發布', isNew: false, tips: '✅ 測試週末晚間發布\n✅ 善用排程工具' }
-        ];
-      }
-    }
-
-    // 2x2 Grid Layout
-    const insCardW = 4.3;
-    const insCardH = 1.7;
-    const insStartX = 0.5;
-    const insStartY = 1.3;
-    const insGapX = 0.4;
-    const insGapY = 0.3;
-    const borderColors = [COLOR_PRIMARY, COLOR_SECONDARY, COLOR_ACCENT, "5CBEB2"];
-
-    insightCards.forEach((c, idx) => {
-      let col = idx % 2;
-      let row = Math.floor(idx / 2);
-      let cx = insStartX + col * (insCardW + insGapX);
-      let cy = insStartY + row * (insCardH + insGapY);
-      let color = borderColors[idx % borderColors.length];
-
-      // Card Main
-      slide6.addShape(pres.ShapeType.roundRect, { x: cx, y: cy, w: insCardW, h: insCardH, fill: COLOR_BG_WHITE, line: { color: color, width: 2 }, rectRadius: 0.1 });
-      
-      // Emoji + Label
-      slide6.addText(`${c.emoji} ${c.label}`, { x: cx + 0.1, y: cy + 0.1, w: 2.0, h: 0.3, fontSize: 12, bold: true, color: "666666" });
-      
-      // '本月亮點' Badge
-      if (c.isNew) {
-        slide6.addShape(pres.ShapeType.roundRect, { x: cx + cardW - 1.0, y: cy + 0.1, w: 0.9, h: 0.25, fill: COLOR_SECONDARY, rectRadius: 0.1 });
-        slide6.addText("本月亮點", { x: cx + cardW - 1.0, y: cy + 0.1, w: 0.9, h: 0.25, fontSize: 10, bold: true, color: COLOR_BG_WHITE, align: 'center' });
-      }
-
-      // Title
-      slide6.addText(c.title, { x: cx + 0.1, y: cy + 0.4, w: cardW - 0.2, h: 0.35, fontSize: 16, bold: true, color: COLOR_PRIMARY });
-      
-      // Action Tips
-      slide6.addText(c.tips, { x: cx + 0.1, y: cy + 0.8, w: cardW - 0.2, h: 0.8, fontSize: 11, color: COLOR_TEXT, valign: 'top', lineSpacing: 16 });
-    });
-
-    // ----------------------------------------------------------------------
-    // Slide 7: 用戶留言洞察與建議 (AI 版)
-    // ----------------------------------------------------------------------
-    if (data.commentInsights && data.commentInsights.source === 'gemini' && data.commentInsights.categories && data.commentInsights.categories.length > 0) {
-      let slideComment = pres.addSlide({ masterName: "MASTER_SLIDE" });
-      slideComment.addText("用戶留言洞察與貼文建議", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-      
-      const categories = data.commentInsights.categories.slice(0, 3); // 拿前 3 名
-      categories.forEach((cat, idx) => {
-        let cx = 0.5 + (idx * 3.1);
-        // Card Background
-        slideComment.addShape(pres.ShapeType.roundRect, { x: cx, y: 1.3, w: 2.8, h: 3.2, fill: "F9FAFB", line: { color: "CBD5E1", width: 1 }, rectRadius: 0.1 });
-        
-        // Category Title
-        slideComment.addText(`${cat.emoji || '💬'} ${cat.category}`, { x: cx + 0.1, y: 1.4, w: 2.6, h: 0.4, fontSize: 14, bold: true, color: COLOR_PRIMARY });
-        
-        // Percentage Badge
-        if (cat.percentage) {
-          slideComment.addText(`${cat.percentage}%`, { x: cx + 2.2, y: 1.4, w: 0.5, h: 0.3, fontSize: 11, bold: true, color: COLOR_TEXT_LIGHT, align: 'right' });
-        }
-        
-        // Representative Comments
-        let quotes = (cat.representativeComments || []).slice(0, 2).map(q => `「${q}」`).join('\n');
-        if (quotes) {
-          slideComment.addText(quotes, { x: cx + 0.1, y: 1.8, w: 2.6, h: 0.8, fontSize: 11, color: "666666", valign: 'top', italic: true });
-        }
-        
-        // Suggestion
-        let suggestionText = cat.suggestion || cat.analysis || cat.action_tips || '';
-        if (suggestionText) {
-          slideComment.addText(`💡 建議行動：\n${suggestionText}`, { x: cx + 0.1, y: 2.7, w: 2.6, h: 1.7, fontSize: 12, color: COLOR_TEXT, valign: 'top', lineSpacing: 16 });
-        }
-      });
-      
-      // Summary text at the bottom
-      if (data.commentInsights.summary) {
-         slideComment.addText(`總結：${data.commentInsights.summary}`, { x: 0.5, y: 4.8, w: 9, h: 0.4, fontSize: 12, color: COLOR_TEXT_LIGHT, italic: true });
-      }
-    }
-
-    // ----------------------------------------------------------------------
-    // Slide 8: 未來活動策略佈局
-    // ----------------------------------------------------------------------
-    let slide8 = pres.addSlide({ masterName: "MASTER_SLIDE" });
-    slide8.addShape(pres.ShapeType.rect, { x: 0, y: 0, w: '100%', h: '100%', fill: isEcoco ? 'F8FAFF' : 'F7F9FF' }); // 特殊背景色
-    slide8.addText("未來活動策略佈局", { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 24, bold: true, color: COLOR_PRIMARY });
-
-    let rowsPlan = [];
-    rowsPlan.push([{ text: "時機點 (Timing)", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                   { text: "活動方向 (Direction)", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                   { text: "素材建議 (Material)", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } },
-                   { text: "預期品牌效益", options: { bold: true, fill: COLOR_PRIMARY, color: 'FFFFFF' } }]);
-    
-    let plans = data.activityPlan || [];
-    plans.slice(0, 4).forEach((plan) => {
-       rowsPlan.push([
-         { text: plan.timing || '' },
-         { text: plan.direction || '' },
-         { text: plan.material || '' },
-         { text: plan.benefit || '' }
-       ]);
-    });
-    
-    if(rowsPlan.length === 1) {
-       rowsPlan.push(["次月第一週", "節慶促銷方案推廣", "沉浸式短影音", "提升官網轉單率"]);
-       rowsPlan.push(["次月第三週", "品牌核心價值傳遞", "系列知識圖卡", "強化品牌專業形象"]);
-    }
-
-    slide8.addTable(rowsPlan, { x: 0.5, y: 1.3, w: 9, colW: [1.5, 3, 1.5, 3], border: { type: 'solid', color: "CCCCCC" }, fontSize: 13, rowH: 0.7, valign: 'middle' });
-
-
-    // Output file
-    await pres.writeFile({ fileName: outputPath });
+    const file = await this.pres.write({ outputType: 'nodebuffer' });
+    await fs.promises.writeFile(outputPath, applyTheme(file, brandName, this.brand));
     return outputPath;
+  }
+
+  // ===== 共用元件 =====
+
+  defineLayouts() {
+    const { cover } = this.brand;
+    const title = (options) => ({ placeholder: { options: { name: 'title', type: 'title', margin: 0, align: 'left', bold: true, ...options }, text: '' } });
+    this.pres.defineSlideMaster({
+      title: 'Cover',
+      background: { color: cover.background },
+      objects: [title({ x: LEFT, y: 1.3, w: WIDTH, h: 1.9, fontSize: 54, color: cover.title, valign: 'top' })],
+    });
+    this.pres.defineSlideMaster({
+      title: 'Content',
+      background: { color: WHITE },
+      objects: [title({ x: LEFT, y: 0.6, w: WIDTH, h: 0.6, fontSize: 30, color: this.color.ink, valign: 'middle' })],
+      slideNumber: { x: RIGHT - 1, y: 6.92, w: 1, h: 0.25, margin: 0, align: 'right', fontSize: 12, color: this.brand.sub },
+    });
+  }
+
+  text(slide, text, x, y, w, h, options = {}) {
+    const box = { fontSize: 16, color: this.color.ink, valign: 'top', ...options };
+    // 行距寫死成點數；各字型的預設行高差很多，換字型或缺字型時才不會撞到下面的內容
+    const spaced = (runOptions) => ({ ...runOptions, lineSpacing: Math.round((runOptions.fontSize || box.fontSize) * LINE_HEIGHT) });
+    const runs = Array.isArray(text) ? text.map((run) => ({ ...run, options: spaced(run.options) })) : text;
+    slide.addText(runs, { x, y, w, h, margin: 0, isTextBox: true, lang: 'zh-TW', ...spaced(box) });
+  }
+
+  rule(slide, x, y, w, color = this.brand.line, width = 1) {
+    slide.addShape('line', { x, y, w, h: 0, line: { color, width } });
+  }
+
+  rect(slide, x, y, w, h, color) {
+    slide.addShape('rect', { x, y, w: Math.max(0.03, w), h, fill: { color } });
+  }
+
+  slide(title, note = '') {
+    const { brandName, title: report } = this.content;
+    const slide = this.pres.addSlide({ masterName: 'Content' });
+    slide.addText(fit(title, WIDTH, 30), { placeholder: 'title', lang: 'zh-TW', lineSpacing: 38 });
+    if (note) this.text(slide, fit(note, WIDTH, 14), LEFT, 1.28, WIDTH, 0.3, { fontSize: 14, color: this.color.sub });
+    this.text(slide, `${brandName}　${report}`, LEFT, 6.92, 9, 0.25, { fontSize: 12, color: this.color.sub, valign: 'middle' });
+    return slide;
+  }
+
+  /** 每篇貼文的觸及長條；沒有座標軸，可在 PowerPoint 編輯數據 */
+  reachChart(slide, box, colors) {
+    const { timeline, top } = this.content.reach;
+    slide.addChart('bar', [{ name: '觸及', labels: timeline.map((r) => r.date), values: timeline.map((r) => r.reach) }], {
+      ...box,
+      altText: `每篇貼文的觸及，最高是 ${top[0].date} 的 ${num(top[0].reach)}`,
+      layout: { x: 0, y: 0, w: 1, h: 1 },
+      chartColors: timeline.map((r) => (r.rank ? colors.highlight : colors.bar)),
+      barGapWidthPct: timeline.length < 6 ? 150 : 25,
+      valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: top[0].reach, valGridLine: { style: 'none' },
+      catAxisHidden: true, catGridLine: { style: 'none' },
+      showLegend: false, showTitle: false,
+    });
+  }
+
+  /** 完整放進框內、不裁切；貼文圖上常有字 */
+  containImage(slide, image, box, altText) {
+    const scale = Math.min(box.w / image.w, box.h / image.h);
+    const [w, h] = [image.w * scale, image.h * scale];
+    slide.addImage({ data: image.data, altText, x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h });
+  }
+
+  /** 填滿框、裁掉多餘的邊；用在縮圖 */
+  coverImage(slide, image, box, altText) {
+    const scale = Math.max(box.w / image.w, box.h / image.h);
+    const [w, h] = [image.w * scale, image.h * scale];
+    slide.addImage({
+      data: image.data, altText, x: box.x, y: box.y, w, h,
+      sizing: { type: 'crop', x: (w - box.w) / 2, y: (h - box.h) / 2, w: box.w, h: box.h },
+    });
+  }
+
+  /** @param {{label, w, align?, bold?, lines?}[]} columns */
+  table(slide, columns, rows, y, rowH, styleCell = () => ({})) {
+    const edge = (color, pt) => [{ type: 'none' }, { type: 'none' }, { type: 'solid', color, pt }, { type: 'none' }];
+    // 最左與最右的文字對齊頁面邊線
+    const margin = (column) => [0.02, column === columns.at(-1) ? 0 : 0.1, 0.02, column === columns[0] ? 0 : 0.1];
+    const cell = (text, column, options) => ({
+      text: fit(text, column.w - 0.2, 14, column.lines),
+      options: { align: column.align || 'left', fontSize: 14, lang: 'zh-TW', valign: 'middle', margin: margin(column), color: this.color.ink, ...options },
+    });
+    slide.addTable([
+      columns.map((c) => cell(c.label, c, { color: this.color.sub, border: edge(this.brand.primary, 1.5) })),
+      ...rows.map((row, r) => row.map((text, i) => cell(text, columns[i], { bold: Boolean(columns[i].bold), border: edge(this.brand.line, 1), ...styleCell(r, i) }))),
+    ], { x: LEFT, y, w: columns.reduce((total, c) => total + c.w, 0), colW: columns.map((c) => c.w), rowH: [0.42, ...rows.map(() => rowH)] });
+  }
+
+  // ===== 各頁 =====
+
+  cover() {
+    const { brandName, period, asOf, capturedAt, reach } = this.content;
+    const { cover } = this.brand;
+    const slide = this.pres.addSlide({ masterName: 'Cover' });
+    this.text(slide, brandName, LEFT, 0.7, WIDTH, 0.4, { fontSize: 20, bold: true, color: cover.text });
+    slide.addText(`${period}\n社群成果報告`, { placeholder: 'title', lang: 'zh-TW', lineSpacing: 66 });
+    const facts = [asOf, capturedAt && `資料抓取時間 ${capturedAt}`].filter(Boolean).join('　');
+    if (facts) this.text(slide, facts, LEFT, 3.4, WIDTH, 0.3, { color: cover.text });
+    // 封面圖就是本期每篇貼文的觸及；篇數太少時撐不起畫面
+    if (reach.timeline.length >= 6) this.reachChart(slide, { x: 0, y: 4.3, w: PAGE_W, h: PAGE_H - 4.3 }, cover);
+  }
+
+  summary() {
+    const { summary, kpis: [reach, ...others], definitions } = this.content;
+    const slide = this.slide(summary.headline);
+    this.reachPanel(slide, reach, { x: LEFT, y: 1.6, w: 5.2, h: 4.75 });
+
+    const x = LEFT + 5.2 + 0.55;
+    const w = (RIGHT - x - GAP) / 2;
+    others.forEach((kpi, i) => {
+      const left = x + (i % 2) * (w + GAP);
+      const y = 1.6 + Math.floor(i / 2) * 1.35;
+      this.rule(slide, left, y, w, this.color.primary, 1.5);
+      this.text(slide, kpi.label, left, y + 0.14, w, 0.26, { fontSize: 14, color: this.color.sub });
+      this.text(slide, kpi.value, left, y + 0.42, w, 0.62, { fontSize: numberSize(kpi.value, w, 36), bold: true, valign: 'middle' });
+    });
+
+    const lines = [
+      ...summary.support.map((s) => ({ text: fit(s, RIGHT - x, 16, 2), options: { paraSpaceAfter: 7 } })),
+      ...summary.notes.map((n) => ({ text: fit(n, RIGHT - x, 14, 2), options: { fontSize: 14, color: WARN, paraSpaceAfter: 5 } })),
+    ];
+    lines.slice(0, -1).forEach((line) => { line.options.breakLine = true; });
+    if (lines.length) this.text(slide, lines, x, 4.4, RIGHT - x, 1.95);
+    this.text(slide, fit(definitions, WIDTH, 12), LEFT, 6.52, WIDTH, 0.22, { fontSize: 12, color: this.color.sub });
+  }
+
+  /** 累計觸及與上一期；能比較時才畫長條，否則只寫數字與原因 */
+  reachPanel(slide, { label, value, previous }, { x, y, w, h }) {
+    const { onPrimary } = this.brand;
+    const { reach, previousReach } = this.content.totals;
+    const inner = { x: x + 0.45, w: w - 0.9 };
+    this.rect(slide, x, y, w, h, this.color.primary);
+    // 沒有長條時內容比較少，往中間移
+    y += previous?.delta ? 0 : 0.7;
+    const line = (text, top, options) => this.text(slide, text, inner.x, y + top, inner.w, 0.28, { fontSize: 14, color: WHITE, ...options });
+    line(label, 0.42, { fontSize: 16 });
+    this.text(slide, value, inner.x, y + 0.75, inner.w, 1.1, { fontSize: numberSize(value, inner.w, 66), bold: true, color: WHITE, valign: 'middle' });
+    if (!previous) return;
+    if (previous.delta) {
+      const max = Math.max(reach, previousReach, 1);
+      this.text(slide, previous.delta, inner.x, y + 1.98, inner.w, 0.45, { fontSize: 24, bold: true, color: WHITE, valign: 'middle' });
+      line('本期', 2.75);
+      this.rect(slide, inner.x, y + 3.05, (inner.w * reach) / max, 0.2, onPrimary.highlight);
+      line(previous.text, 3.5);
+      this.rect(slide, inner.x, y + 3.8, (inner.w * previousReach) / max, 0.2, onPrimary.bar);
+      if (previous.note) line(fit(previous.note, inner.w, 14), 4.2);
+      return;
+    }
+    if (previous.text) line(previous.text, 2.15, { fontSize: 16 });
+    if (previous.note) line(fit(previous.note, inner.w, 14, 2), previous.text ? 2.5 : 2.15, { h: 0.55 });
+  }
+
+  topPost() {
+    const { topPost: post, totals } = this.content;
+    const slide = this.slide(post.heading);
+    const w = 5.75;
+    this.text(slide, [
+      { text: fit(post.name, w, 20, 2), options: { fontSize: 20, bold: true, breakLine: true, paraSpaceAfter: 4 } },
+      { text: `${post.date}・${post.mediaType}`, options: { fontSize: 14, color: this.color.sub } },
+    ], LEFT, 1.65, w, 1.1);
+
+    this.text(slide, percent(post.rate), LEFT, 2.8, w, 1.05, { fontSize: 66, bold: true, color: this.color.highlight, valign: 'middle' });
+    const barW = w - 2.3;
+    [['這篇的互動率', post.rate, this.color.highlight], ['本期整體', totals.rate, this.color.bar]].forEach(([label, rate, color], i) => {
+      const y = 4.05 + i * 0.42;
+      this.text(slide, label, LEFT, y, 1.3, 0.28, { fontSize: 14, color: this.color.sub, valign: 'middle' });
+      this.rect(slide, LEFT + 1.35, y + 0.04, (barW * rate) / Math.max(post.rate, totals.rate), 0.2, color);
+      this.text(slide, percent(rate), LEFT + w - 0.9, y, 0.9, 0.28, { fontSize: 14, bold: i === 0, align: 'right', valign: 'middle' });
+    });
+
+    const half = (w - GAP) / 2;
+    [['觸及', num(post.reach)], ['互動', num(post.engagement)]].forEach(([label, value], i) => {
+      const x = LEFT + i * (half + GAP);
+      this.rule(slide, x, 5.25, half, this.color.primary, 1.5);
+      this.text(slide, label, x, 5.39, half, 0.26, { fontSize: 14, color: this.color.sub });
+      this.text(slide, value, x, 5.67, half, 0.62, { fontSize: 36, bold: true, valign: 'middle' });
+    });
+
+    const box = { x: 7.2, y: 1.6, w: RIGHT - 7.2, h: 4.75 };
+    const image = this.images.get(post.id);
+    if (image) {
+      this.containImage(slide, image, box, `貼文圖片：${post.name}`);
+      return;
+    }
+    this.rect(slide, box.x, box.y, box.w, box.h, this.color.tint);
+    this.text(slide, fit(post.message, box.w - 1, 16, 12), box.x + 0.5, box.y + 0.42, box.w - 1, box.h - 0.8);
+  }
+
+  distribution() {
+    const { timeline, top, topShare, concentrated } = this.content.reach;
+    const heading = concentrated ? `觸及最高的 ${top.length} 篇佔了 ${Math.round(topShare * 100)}%` : '每篇貼文的觸及';
+    const slide = this.slide(heading, '每篇貼文的觸及，依發布日期排列');
+    const box = { x: LEFT, y: 2.35, w: 7.3, h: 3.75 };
+    this.reachChart(slide, box, this.brand);
+    this.rule(slide, box.x, box.y + box.h, box.w, this.color.sub);
+    // 日期與名次用文字框自己標；圖表內建的「標籤間隔」有些簡報軟體不支援
+    const center = (i) => box.x + ((i + 0.5) * box.w) / timeline.length;
+    const step = Math.ceil(timeline.length / 6);
+    timeline.forEach((r, i) => {
+      if (i % step === 0) this.text(slide, r.date, center(i) - 0.4, box.y + box.h + 0.1, 0.8, 0.26, { fontSize: 14, color: this.color.sub, align: 'center' });
+      if (r.rank) this.text(slide, String(r.rank), center(i) - 0.2, box.y + box.h * (1 - r.reach / top[0].reach) - 0.33, 0.4, 0.28, { fontSize: 14, bold: true, align: 'center' });
+    });
+
+    const x = 8.75;
+    const w = RIGHT - x;
+    const rowH = 1.45;
+    const indent = top.some((r) => this.images.has(r.id)) ? 1.45 : 0.4;
+    top.forEach((r, i) => {
+      const y = TOP + i * (rowH + 0.08);
+      const image = this.images.get(r.id);
+      this.rule(slide, x, y, w, this.color.primary, 1.5);
+      this.text(slide, String(i + 1), x, y + 0.18, 0.3, 0.3, { fontSize: 14, bold: true });
+      if (image) this.coverImage(slide, image, { x: x + 0.28, y: y + 0.2, w: 1, h: 1 }, `貼文圖片：${r.name}`);
+      this.text(slide, num(r.reach), x + indent, y + 0.12, w - indent, 0.42, { fontSize: 24, bold: true, valign: 'middle' });
+      this.text(slide, [
+        { text: fit(r.name, w - indent, 14, 2), options: { breakLine: true } },
+        { text: `${r.date}・${r.mediaType}`, options: { fontSize: 12, color: this.color.sub } },
+      ], x + indent, y + 0.56, w - indent, 0.8, { fontSize: 14 });
+    });
+  }
+
+  media() {
+    const { types, note, heading } = this.content.media;
+    const slide = this.slide(heading, note);
+    const columns = [
+      { label: '平均每篇觸及', x: 3.75, value: (t) => t.avgReach, format: num },
+      { label: '互動率', x: 8.35, value: (t) => t.rate, format: percent },
+    ];
+    const w = RIGHT - columns[1].x;
+    // 篇數夠的素材至少要兩種，才標出互動率最高的；篇數不夠的畫淡一點
+    const enough = types.filter((t) => t.enough);
+    const best = enough.length >= 2 ? enough[0] : null;
+    const rowH = Math.min(1.05, (BOTTOM - TOP - 0.42) / types.length);
+    this.text(slide, '素材', LEFT, TOP, 2, 0.28, { fontSize: 14, color: this.color.sub });
+    columns.forEach((c) => this.text(slide, c.label, c.x, TOP, w, 0.28, { fontSize: 14, color: this.color.sub }));
+    this.rule(slide, LEFT, TOP + 0.42, WIDTH, this.color.primary, 1.5);
+    types.forEach((t, i) => {
+      const y = TOP + 0.42 + i * rowH;
+      const middle = { valign: 'middle' };
+      this.text(slide, [
+        { text: t.type, options: { fontSize: 20, bold: true } },
+        { text: `　${t.count} 篇`, options: { fontSize: 14, color: this.color.sub } },
+      ], LEFT, y, 2.8, rowH, middle);
+      columns.forEach((c) => {
+        const value = c.value(t);
+        const max = Math.max(...types.map((other) => c.value(other) || 0));
+        const barW = value ? ((w - 1.2) * value) / max : 0;
+        const color = !t.enough ? this.brand.line : c.label === '互動率' && t === best ? this.color.highlight : this.color.bar;
+        if (value) this.rect(slide, c.x, y + rowH / 2 - 0.14, barW, 0.28, color);
+        this.text(slide, value === null ? '—' : c.format(value), c.x + barW + (value ? 0.15 : 0), y, 1.05, rowH, { bold: true, ...middle });
+      });
+      this.rule(slide, LEFT, y + rowH, WIDTH);
+    });
+  }
+
+  posts() {
+    const { posts } = this.content;
+    const shown = posts.slice(0, MAX_POSTS);
+    const all = shown.length === posts.length;
+    const slide = this.slide(all ? '貼文明細' : `互動率前 ${MAX_POSTS} 名的貼文`, all ? '依互動率由高到低' : `本期共 ${posts.length} 篇，完整明細在 HTML 報告與 Excel`);
+    const columns = [
+      { label: '#', w: 0.45 },
+      { label: '貼文', w: 5.35 },
+      { label: '日期', w: 0.8 },
+      { label: '素材', w: 0.8 },
+      { label: '觸及', w: 1.0, align: 'right' },
+      { label: '互動', w: 0.9, align: 'right' },
+      { label: '互動率', w: 1.05, align: 'right', bold: true },
+      { label: '', w: 1.48 },
+    ];
+    const rowH = 0.5;
+    const first = (r, i) => (r === 0 && columns[i].label === '貼文' ? { bold: true } : {});
+    this.table(slide, columns, shown.map((p, i) => [
+      String(i + 1), p.name, p.date, p.mediaType, p.reach === null ? '—' : num(p.reach), num(p.engagement), p.rate === null ? '—' : percent(p.rate), '',
+    ]), TOP - 0.1, rowH, first);
+    shown.forEach((p, i) => {
+      if (!p.rate) return;
+      this.rect(slide, RIGHT - 1.33, TOP - 0.1 + 0.42 + (i + 0.5) * rowH - 0.09, (1.33 * p.rate) / posts[0].rate, 0.18, i === 0 ? this.color.highlight : this.color.bar);
+    });
+  }
+
+  insights() {
+    const { kind, note, heading, items } = this.content.insights;
+    const slide = this.slide(heading, note);
+    if (kind === 'ai') this.insightCards(slide, items);
+    else this.patternCharts(slide, items);
+  }
+
+  insightCards(slide, items) {
+    const perRow = items.length === 4 ? 2 : items.length;
+    const gap = 0.25;
+    const w = Math.min(5.79, (WIDTH - (perRow - 1) * gap) / perRow);
+    const h = items.length === 4 ? 2.18 : 3.9;
+    const inner = w - 0.7;
+    const lines = items.length === 4 ? 1 : 2;
+    items.forEach((item, i) => {
+      const x = LEFT + (i % perRow) * (w + gap);
+      const y = TOP - 0.1 + Math.floor(i / perRow) * (h + gap);
+      const samples = item.samples.map((s) => s.name).join('、');
+      this.rect(slide, x, y, w, h, this.color.tint);
+      this.text(slide, fit(`${item.label}${item.isNew ? '・本期較突出' : ''}`, inner, 14), x + 0.35, y + 0.22, inner, 0.26, { fontSize: 14, color: this.color.sub });
+      this.text(slide, [
+        { text: fit(item.title, inner, 20, lines), options: { fontSize: 20, bold: true, breakLine: true, paraSpaceAfter: 5 } },
+        ...item.tips.map((tip, t) => ({
+          text: fit(tip, inner - 0.25, 14, lines),
+          options: { fontSize: 14, bullet: { indent: 13 }, breakLine: t < item.tips.length - 1 },
+        })),
+      ], x + 0.35, y + 0.5, inner, h - 0.9);
+      if (samples) this.text(slide, fit(`參考貼文：${samples}`, inner, 12), x + 0.35, y + h - 0.38, inner, 0.22, { fontSize: 12, color: this.color.sub });
+    });
+  }
+
+  /** 每個特徵一組直條，所有特徵用同一個比例尺 */
+  patternCharts(slide, items) {
+    const gap = 0.55;
+    const w = Math.min(5.6, (WIDTH - (items.length - 1) * gap) / items.length);
+    const max = Math.max(...items.flatMap((p) => [p.yes.rate, p.no.rate]), 0.0001);
+    const base = 5.75;
+    const tallest = 2.15;
+    const half = w / 2;
+    const barW = Math.min(1.1, half - 0.2);
+    items.forEach((item, i) => {
+      const x = LEFT + i * (w + gap);
+      this.rule(slide, x, TOP, w, this.color.primary, 1.5);
+      this.text(slide, fit(item.title, w, 18, 2), x, TOP + 0.18, w, 0.7, { fontSize: 18, bold: true });
+      [item.yes, item.no].forEach((group, g) => {
+        const left = x + g * half;
+        const h = Math.max(0.03, (tallest * group.rate) / max);
+        const wins = group.rate === Math.max(item.yes.rate, item.no.rate);
+        this.text(slide, percent(group.rate), left, base - h - 0.5, half, 0.42, { fontSize: numberSize(percent(group.rate), half, 24), bold: true, align: 'center', valign: 'bottom' });
+        this.rect(slide, left + (half - barW) / 2, base - h, barW, h, wins ? this.color.highlight : this.color.bar);
+        this.text(slide, [
+          { text: fit(group.label, half, 14), options: { breakLine: true } },
+          { text: `${group.count} 篇`, options: { color: this.color.sub } },
+        ], left, base + 0.12, half, 0.6, { fontSize: 14, align: 'center' });
+      });
+      this.rule(slide, x, base, w, this.color.sub);
+    });
+  }
+
+  comments() {
+    const { note, summary, heading, items } = this.content.comments;
+    const slide = this.slide(heading, note);
+    this.text(slide, fit(summary, WIDTH, 16, 2), LEFT, 1.8, WIDTH, 0.6);
+    const shown = items.slice(0, 5);
+    const columns = [{ label: '類別', x: LEFT, w: 3.3 }, { label: '留言原文', x: 4.55, w: 3.9 }, { label: '貼文方向', x: 8.95, w: RIGHT - 8.95 }];
+    const y0 = 2.98;
+    const rowH = Math.min(1.1, (BOTTOM + 0.1 - y0) / shown.length);
+    columns.forEach((c) => this.text(slide, c.label, c.x, y0 - 0.38, c.w, 0.28, { fontSize: 14, color: this.color.sub }));
+    this.rule(slide, LEFT, y0, WIDTH, this.color.primary, 1.5);
+    shown.forEach((item, i) => {
+      const y = y0 + i * rowH;
+      const cell = (text, c, options) => this.text(slide, text, c.x, y, c.w, rowH, { fontSize: 14, valign: 'middle', ...options });
+      this.text(slide, item.percentage ? `${item.percentage}%` : '—', LEFT, y, 1.2, rowH, { fontSize: 28, bold: true, color: this.color.primary, valign: 'middle' });
+      cell(fit(item.name, 2.05, 16, 2), { x: LEFT + 1.25, w: 2.15 }, { fontSize: 16, bold: true });
+      cell(item.quotes[0] ? fit(`「${item.quotes[0]}」`, columns[1].w, 14, 2) : '—', columns[1]);
+      cell(fit(item.suggestion || '—', columns[2].w, 14, 2), columns[2]);
+      this.rule(slide, LEFT, y + rowH, WIDTH);
+    });
+  }
+
+  /** 由左到右的時間軸 */
+  plan() {
+    const { note, rows } = this.content.plan;
+    const slide = this.slide('活動方向範本', note);
+    const gap = 0.45;
+    const w = (WIDTH - (rows.length - 1) * gap) / rows.length;
+    const y = TOP + 0.2;
+    this.rule(slide, LEFT, y, WIDTH, this.color.bar, 2);
+    rows.forEach((row, i) => {
+      const x = LEFT + i * (w + gap);
+      const [when, occasion = ''] = row.timing.replace('）', '').split('（');
+      slide.addShape('ellipse', { x, y: y - 0.1, w: 0.2, h: 0.2, fill: { color: this.color.highlight } });
+      this.text(slide, when.trim(), x, y + 0.3, w, 0.5, { fontSize: 28, bold: true, valign: 'middle' });
+      this.text(slide, fit(occasion, w, 14), x, y + 0.85, w, 0.28, { fontSize: 14, color: this.color.sub });
+      this.text(slide, [
+        { text: fit(row.direction, w, 18, 2), options: { fontSize: 18, bold: true, breakLine: true, paraSpaceAfter: 6 } },
+        { text: fit(row.material, w, 14, 2), options: { fontSize: 14, color: this.color.sub, breakLine: true, paraSpaceAfter: 8 } },
+        { text: fit(row.benefit, w, 14, 7), options: { fontSize: 14 } },
+      ], x, y + 1.35, w, BOTTOM - y - 1.35);
+    });
   }
 }
 
 module.exports = PptxBuilder;
+module.exports.fit = fit;

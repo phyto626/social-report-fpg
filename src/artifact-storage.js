@@ -46,8 +46,14 @@ async function readArtifact(outputDir, name) {
 async function listArtifacts(outputDir) {
   if (isBlobEnabled) {
     const { list } = require('@vercel/blob');
-    const result = await list({ prefix: 'artifacts/', limit: 1000 });
-    return result.blobs.map(blob => ({
+    const blobs = [];
+    let cursor;
+    do {
+      const page = await list({ prefix: 'artifacts/', limit: 1000, cursor });
+      blobs.push(...page.blobs);
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+    return blobs.map(blob => ({
       name: blob.pathname.slice('artifacts/'.length),
       url: `/api/output/${encodeURIComponent(blob.pathname.slice('artifacts/'.length))}`,
       time: new Date(blob.uploadedAt).getTime(),
@@ -64,7 +70,8 @@ async function listArtifacts(outputDir) {
 async function readArtifactDetails(outputDir, name) {
   if (!isBlobEnabled) {
     const content = await readArtifact(outputDir, name);
-    return content ? { content, contentType: contentTypeFor(name) } : null;
+    if (!content) return null;
+    return { content, contentType: contentTypeFor(name) };
   }
 
   const { get } = require('@vercel/blob');
@@ -76,6 +83,16 @@ async function readArtifactDetails(outputDir, name) {
   };
 }
 
+/**
+ * 檔案的儲存時間（毫秒）
+ * Blob 的 get() 在缺少時間資訊時會回傳「現在」，不能拿來判斷新舊，所以另外用 head() 查
+ */
+async function getArtifactTime(outputDir, name) {
+  if (!isBlobEnabled) return (await fs.stat(path.join(outputDir, name))).mtimeMs;
+  const { head } = require('@vercel/blob');
+  return new Date((await head(`artifacts/${name}`)).uploadedAt).getTime();
+}
+
 function contentTypeFor(name) {
   if (name.endsWith('.html')) return 'text/html; charset=utf-8';
   if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -83,4 +100,4 @@ function contentTypeFor(name) {
   return 'application/json; charset=utf-8';
 }
 
-module.exports = { isVercel, isBlobEnabled, saveArtifact, readArtifact, readArtifactDetails, listArtifacts };
+module.exports = { isVercel, isBlobEnabled, saveArtifact, readArtifact, readArtifactDetails, getArtifactTime, listArtifacts };

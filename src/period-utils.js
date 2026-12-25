@@ -34,4 +34,38 @@ function getPreviousPeriod(startStr, endStr) {
   return { type: 'period', startDate: fmtYMD(ps), endDate: fmtYMD(pe), label: '前一期' };
 }
 
-module.exports = { getPreviousPeriod, fmtYMD, parseYMD };
+// ===== 台灣時區 =====
+// 主機可能跑在 UTC（例如 Vercel），因此日期邊界一律明確以 +08:00 計算，
+// 否則每月 1 日早上 8 點前的貼文會被算進上個月。
+const TIME_ZONE = 'Asia/Taipei';
+const dayStart = (ymd) => new Date(`${ymd}T00:00:00+08:00`);
+const dayEnd = (ymd) => new Date(`${ymd}T23:59:59+08:00`);
+const todayYMD = (now = new Date()) => fmtYMD(new Date(now.getTime() + 8 * 3600000));
+
+/** 單一月份的起訖日，month 為 1–12 */
+function monthRange(year, month) {
+  return {
+    start: fmtYMD(new Date(Date.UTC(year, month - 1, 1))),
+    end: fmtYMD(new Date(Date.UTC(year, month, 0))),
+  };
+}
+
+/** 近 N 個月（含本月），由舊到新 */
+function recentMonths(count, now = new Date()) {
+  const today = todayYMD(now);
+  const [y, m] = today.split('-').map(Number);
+  const months = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const first = new Date(Date.UTC(y, m - 1 - i, 1));
+    const year = first.getUTCFullYear();
+    const month = first.getUTCMonth() + 1;
+    const range = monthRange(year, month);
+    months.push({ label: `${year}/${pad(month)}`, ...range, inProgress: range.end >= today });
+  }
+  return months;
+}
+
+module.exports = {
+  getPreviousPeriod, fmtYMD, parseYMD,
+  TIME_ZONE, dayStart, dayEnd, todayYMD, monthRange, recentMonths,
+};
