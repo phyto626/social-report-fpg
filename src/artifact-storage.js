@@ -71,8 +71,7 @@ async function readArtifactDetails(outputDir, name) {
   if (!isBlobEnabled) {
     const content = await readArtifact(outputDir, name);
     if (!content) return null;
-    const stats = await fs.stat(path.join(outputDir, name));
-    return { content, contentType: contentTypeFor(name), time: stats.mtimeMs };
+    return { content, contentType: contentTypeFor(name) };
   }
 
   const { get } = require('@vercel/blob');
@@ -81,8 +80,17 @@ async function readArtifactDetails(outputDir, name) {
   return {
     content: Buffer.from(await new Response(result.stream).arrayBuffer()),
     contentType: result.blob.contentType,
-    time: new Date(result.blob.uploadedAt).getTime(),
   };
+}
+
+/**
+ * 檔案的儲存時間（毫秒）
+ * Blob 的 get() 在缺少時間資訊時會回傳「現在」，不能拿來判斷新舊，所以另外用 head() 查
+ */
+async function getArtifactTime(outputDir, name) {
+  if (!isBlobEnabled) return (await fs.stat(path.join(outputDir, name))).mtimeMs;
+  const { head } = require('@vercel/blob');
+  return new Date((await head(`artifacts/${name}`)).uploadedAt).getTime();
 }
 
 function contentTypeFor(name) {
@@ -92,4 +100,4 @@ function contentTypeFor(name) {
   return 'application/json; charset=utf-8';
 }
 
-module.exports = { isVercel, isBlobEnabled, saveArtifact, readArtifact, readArtifactDetails, listArtifacts };
+module.exports = { isVercel, isBlobEnabled, saveArtifact, readArtifact, readArtifactDetails, getArtifactTime, listArtifacts };

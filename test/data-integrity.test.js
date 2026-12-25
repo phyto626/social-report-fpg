@@ -27,20 +27,14 @@ test('recentMonths 標出尚未結束的月份', () => {
 
 test('月中抓的當月快取，過一小時就失效', () => {
   const a = analysis('2026-12-05T04:00:00Z');
-  assert.equal(isUsable(a, 0, '2026-12-31', Date.parse('2026-12-05T04:30:00Z')), true);
-  assert.equal(isUsable(a, 0, '2026-12-31', Date.parse('2027-02-01T04:00:00Z')), false);
+  assert.equal(isUsable(a, '2026-12-31', Date.parse('2026-12-05T04:30:00Z')), true);
+  assert.equal(isUsable(a, '2026-12-31', Date.parse('2027-02-01T04:00:00Z')), false);
 });
 
 test('月份結束後抓的快取永久有效；觸及缺漏過多的除外', () => {
   const later = Date.parse('2027-06-01T00:00:00Z');
-  assert.equal(isUsable(analysis('2027-01-02T00:00:00Z'), 0, '2026-12-31', later), true);
-  assert.equal(isUsable(analysis('2027-01-02T00:00:00Z', { zero: 4 }), 0, '2026-12-31', later), false);
-});
-
-test('舊版快取沒有 fetchedAt，改看檔案時間', () => {
-  const later = Date.parse('2027-06-01T00:00:00Z');
-  assert.equal(isUsable(analysis(undefined), Date.parse('2026-12-05T00:00:00Z'), '2026-12-31', later), false);
-  assert.equal(isUsable(analysis(undefined), Date.parse('2027-01-02T00:00:00Z'), '2026-12-31', later), true);
+  assert.equal(isUsable(analysis('2027-01-02T00:00:00Z'), '2026-12-31', later), true);
+  assert.equal(isUsable(analysis('2027-01-02T00:00:00Z', { zero: 4 }), '2026-12-31', later), false);
 });
 
 test('不同月份的 Excel 檔名不同', async () => {
