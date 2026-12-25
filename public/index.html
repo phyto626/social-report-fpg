@@ -964,7 +964,11 @@
             }
             const days = DateRanges.dayCount(start, end);
             const compareWith = DateRanges.isWholeMonth(start, end) ? '前一個月' : `前 ${days} 天`;
-            summary.textContent = `${DateRanges.label(start, end)}，共 ${days} 天。報告會附上與${compareWith}的觸及比較。`;
+            const today = DateRanges.preset('thisMonth').end;
+            const compareNote = end > today
+                ? `期間還沒結束，報告會列出${compareWith}的觸及，但不計算增減。`
+                : `報告會附上與${compareWith}的觸及比較${end === today ? '；今天還沒過完，數字會略低' : ''}。`;
+            summary.textContent = `${DateRanges.label(start, end)}，共 ${days} 天。${compareNote}`;
             warn.classList.toggle('hidden', days <= 92);
         }
 
@@ -991,14 +995,16 @@
                 </div>`;
             let reachNote = '';
             if (prev) {
-                const than = prev.type === 'month' ? prev.label.replace('月', ' 月') : prev.label;
-                const pct = prev.reachDeltaPct;
-                const blocked = { 'in-progress': '期間未結束，暫不比較', current: '部分貼文缺觸及數', previous: `${than}資料不足` }[prev.blockedBy];
-                if (blocked) reachNote = `<span class="font-normal text-slate-500">${blocked}</span>`;
-                else {
-                    reachNote = `<span class="${pct < 0 ? 'text-red-700' : 'text-green-700'}">${pct < 0 ? '↓' : '↑'} ${Math.abs(pct).toFixed(1)}%</span>
-                        <span class="font-normal text-slate-500 whitespace-nowrap">比 ${than}</span>`;
+                const than = prev.type === 'month' ? ` ${prev.label.replace('月', ' 月')}` : prev.label;
+                if (!prev.blockedBy) {
+                    const pct = Math.abs(prev.reachDeltaPct).toFixed(1);
+                    reachNote = {
+                        up: `<span class="text-green-700">↑ ${pct}%</span> <span class="font-normal text-slate-500 whitespace-nowrap">比${than}</span>`,
+                        down: `<span class="text-red-700">↓ ${pct}%</span> <span class="font-normal text-slate-500 whitespace-nowrap">比${than}</span>`,
+                        flat: `<span class="font-normal text-slate-500">與${than}持平</span>`,
+                    }[prev.direction];
                 }
+                if (prev.note) reachNote += `<div class="font-normal text-slate-500">${prev.note}</div>`;
             }
             document.getElementById(containerId).innerHTML = `<div class="grid grid-cols-3 gap-2 md:gap-4">
                 ${card(kpi ? kpi.totalPosts : blank, '貼文篇數')}

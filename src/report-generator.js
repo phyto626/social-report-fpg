@@ -2,6 +2,7 @@
  * HTML 報告生成器
  * 根據 SKILL 規範生成完整的社群成果分析報告
  */
+const { comparePreviousReach } = require('./period-comparison');
 
 class ReportGenerator {
   constructor(analysisResult) {
@@ -260,7 +261,8 @@ class ReportGenerator {
       }
 
       .kpi-sub { margin-top: 8px; font-size: 0.78rem; color: #4a5568; }
-      .kpi-sub-muted { color: #a0aec0; }
+      .kpi-sub-note { margin-top: 2px; }
+      .kpi-delta { white-space: nowrap; }
       .kpi-delta.up { color: #2f855a; font-weight: 700; }
       .kpi-delta.down { color: #c53030; font-weight: 700; }
       .kpi-delta.flat { color: #718096; }
@@ -926,17 +928,18 @@ class ReportGenerator {
    * 觸及卡片下方的「上一期」對照
    */
   generatePrevReachSub() {
-    const p = this.data.prevPeriod;
-    if (!p) return '';
-    const name = p.type === 'month' ? `${p.label}觸及` : `前一期觸及（${p.startDate}~${p.endDate}）`;
-    if (!p.available || !p.reliable) {
-      return `<div class="kpi-sub kpi-sub-muted">${name}：資料不足，無法比較</div>`;
+    const c = comparePreviousReach(this.data);
+    if (!c) return '';
+    const name = c.type === 'month' ? `${c.label}觸及` : `前一期觸及（${c.startDate}~${c.endDate}）`;
+    const reach = c.previousReach === null ? '' : ` ${c.previousReach.toLocaleString()}`;
+    let delta = '';
+    if (!c.blockedBy) {
+      const arrow = { up: '▲ ', down: '▼ ', flat: '' }[c.direction];
+      const text = c.direction === 'flat' ? '持平' : `${arrow}${Math.abs(c.reachDeltaPct).toFixed(1)}%`;
+      delta = `　<span class="kpi-delta ${c.direction}">${text}</span>`;
     }
-    const pct = p.reachDeltaPct;
-    const dir = pct > 0.5 ? 'up' : pct < -0.5 ? 'down' : 'flat';
-    const arrow = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '—';
-    const txt = dir === 'flat' ? '持平' : `${arrow} ${Math.abs(pct).toFixed(1)}%`;
-    return `<div class="kpi-sub">${name} ${p.totalReach.toLocaleString()}　<span class="kpi-delta ${dir}">${txt}</span></div>`;
+    const note = c.note ? `<div class="kpi-sub-note">${c.note}</div>` : '';
+    return `<div class="kpi-sub">${name}${reach}${delta}${note}</div>`;
   }
 
   generateKPI() {

@@ -1,4 +1,5 @@
 const PptxGenJS = require("pptxgenjs");
+const { comparePreviousReach } = require("./period-comparison");
 
 /** 擷取前 n 句（句尾：。！？.!?）；若全文不足 n 個句號則回傳整理後的全文。 */
 function takeFirstSentences(text, n = 2) {
@@ -19,14 +20,18 @@ function takeFirstSentences(text, n = 2) {
 
 
 // 上一期觸及對照文字（供 KPI 卡片使用）
-function prevReachText(p) {
-  if (!p) return '';
-  const name = p.type === 'month' ? `${p.label}觸及` : '前一期觸及';
-  if (!p.available || !p.reliable) return `${name}：資料不足`;
-  const pct = p.reachDeltaPct;
-  const arrow = pct > 0.5 ? '▲' : pct < -0.5 ? '▼' : '—';
-  const d = Math.abs(pct) <= 0.5 ? '持平' : `${arrow}${Math.abs(pct).toFixed(1)}%`;
-  return `${name} ${p.totalReach.toLocaleString()}（${d}）`;
+function prevReachText(data) {
+  const c = comparePreviousReach(data);
+  if (!c) return '';
+  const name = c.type === 'month' ? `${c.label}觸及` : '前一期觸及';
+  const reach = c.previousReach === null ? '' : ` ${c.previousReach.toLocaleString()}`;
+  let delta = '';
+  if (!c.blockedBy) {
+    const arrow = c.direction === 'up' ? '▲' : '▼';
+    delta = c.direction === 'flat' ? '（持平）' : `（${arrow}${Math.abs(c.reachDeltaPct).toFixed(1)}%）`;
+  }
+  // 有說明時另起一行，卡片寬度才放得下
+  return [`${name}${reach}${delta}`, c.note].filter(Boolean).join('\n');
 }
 
 class PptxBuilder {
@@ -137,7 +142,7 @@ class PptxBuilder {
     // 4 KPI Cards
     const kpiData = [
       { label: "總貼文篇數", val: `${kpi.totalPosts || 0} 篇`, color: COLOR_PRIMARY },
-      { label: "總觸及人數", val: (kpi.totalReach || 0).toLocaleString(), color: COLOR_SECONDARY, sub: prevReachText(data.prevPeriod) },
+      { label: "總觸及人數", val: (kpi.totalReach || 0).toLocaleString(), color: COLOR_SECONDARY, sub: prevReachText(data) },
       { label: "平均互動次數", val: (kpi.avgEngagement || 0).toLocaleString(), color: COLOR_ACCENT },
       { label: "整體互動率", val: `${((kpi.overallEngagementRate || 0) * 100).toFixed(2)}%`, color: COLOR_PRIMARY }
     ];

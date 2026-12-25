@@ -7,6 +7,7 @@
  */
 const { readArtifactDetails, saveArtifact } = require('./artifact-storage');
 const { dayEnd } = require('./period-utils');
+const { isReliable } = require('./period-comparison');
 
 // 期間還沒結束，或資料不完整時，快取只暫用這麼久
 const PROVISIONAL_TTL_MS = 60 * 60 * 1000;
@@ -14,13 +15,6 @@ const PROVISIONAL_TTL_MS = 60 * 60 * 1000;
 function cacheFileName(brandKey, startDate, endDate, kind) {
   const safeKey = String(brandKey).toLowerCase().replace(/[^a-z0-9_-]/g, '');
   return `${safeKey}_${startDate}_${endDate}_${kind}.json`;
-}
-
-/** 有貼文，且缺觸及數的貼文不超過三成，數字才算可靠 */
-function isReliable(analysis) {
-  const total = analysis.kpi.totalPosts;
-  const zero = analysis.dataQuality?.zeroReachCount || 0;
-  return total > 0 && analysis.kpi.totalReach > 0 && zero / total <= 0.3;
 }
 
 /**
@@ -33,19 +27,6 @@ function isUsable(analysis, fileTime, endDate, now = Date.now()) {
   const capturedAt = analysis.fetchedAt ? Date.parse(analysis.fetchedAt) : fileTime;
   if (capturedAt > dayEnd(endDate).getTime() && isReliable(analysis)) return true;
   return now - capturedAt < PROVISIONAL_TTL_MS;
-}
-
-/**
- * 畫面上「比上一期」要顯示什麼。不能公平比較時 reachDeltaPct 為 null，並附上原因：
- * 期間還沒結束、本期有太多貼文缺觸及、上一期資料不足
- */
-function summarizeComparison(analysis, endDate, now = Date.now()) {
-  const { type, label, reachDeltaPct } = analysis.prevPeriod;
-  let blockedBy = null;
-  if (now <= dayEnd(endDate).getTime()) blockedBy = 'in-progress';
-  else if (!isReliable(analysis)) blockedBy = 'current';
-  else if (reachDeltaPct == null) blockedBy = 'previous';
-  return { type, label, reachDeltaPct: blockedBy ? null : reachDeltaPct, blockedBy };
 }
 
 async function read(outputDir, name) {
@@ -61,7 +42,9 @@ async function read(outputDir, name) {
 /** 產生報告時存下的分析；不檢查新舊，因為補產的檔案要跟當時的報告一致 */
 async function loadReportAnalysis(outputDir, brandKey, startDate, endDate) {
   const file = await read(outputDir, cacheFileName(brandKey, startDate, endDate, 'analysis'));
-  return file ? file.analysis : null;
+  if (!file) return null;
+  // 舊存檔可能沒有這些欄位；抓取時間以檔案時間代替
+  return { fetchedAt: new Date(file.time).toISOString(), startDate, endDate, ...file.analysis };
 }
 
 /** 供趨勢／比較／上一期使用：只回傳仍然有效的快取 */
@@ -83,6 +66,6 @@ async function saveAnalysis(outputDir, brandKey, startDate, endDate, analysis, k
 }
 
 module.exports = {
-  PROVISIONAL_TTL_MS, cacheFileName, isReliable, isUsable, summarizeComparison,
+  PROVISIONAL_TTL_MS, cacheFileName, isUsable,
   loadReportAnalysis, loadUsableAnalysis, saveAnalysis,
 };

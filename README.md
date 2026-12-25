@@ -152,6 +152,7 @@ social/
 │   ├── data-analyzer.js      # 數據分析引擎
 │   ├── period-utils.js       # 台灣時區的日期邊界與月份計算
 │   ├── analysis-cache.js     # 分析結果快取與有效期限
+│   ├── period-comparison.js  # 「比上一期」的判斷（畫面、HTML、PPTX 共用）
 │   ├── report-library.js     # 歷史報告分組
 │   ├── progress-stream.js    # 長時間工作的進度回報
 │   ├── report-generator.js   # HTML 報告生成器
@@ -247,6 +248,9 @@ git push
 
 ### Token 過期怎麼辦？
 重新至 Graph API Explorer 產生新 Token，並更新 `.env` 檔案。
+
+### 為什麼報告沒有顯示與上一期的增減？
+兩期無法公平比較時，只列出上一期數字並註明原因：期間還沒結束、部分貼文缺觸及，或上一期資料不足。用「本月至今」則會和前面同樣天數比較。
 
 ### 抓不到觸及數據？
 確認 App 已申請且獲得 `read_insights` 權限。部分分享貼文可能無法取得 insights。

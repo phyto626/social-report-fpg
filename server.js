@@ -13,7 +13,8 @@ const { analyzeComments } = require('./src/comment-analyzer');
 const { analyzeInsights } = require('./src/insight-analyzer');
 const { getPreviousPeriod, dayStart, dayEnd, monthRange, recentMonths } = require('./src/period-utils');
 const { isVercel, isBlobEnabled, saveArtifact, readArtifactDetails, listArtifacts } = require('./src/artifact-storage');
-const { isReliable, loadReportAnalysis, loadUsableAnalysis, saveAnalysis, summarizeComparison } = require('./src/analysis-cache');
+const { loadReportAnalysis, loadUsableAnalysis, saveAnalysis } = require('./src/analysis-cache');
+const { isReliable, missingReachRatio, comparePreviousReach } = require('./src/period-comparison');
 const { groupReports } = require('./src/report-library');
 const { openProgressStream } = require('./src/progress-stream');
 
@@ -100,20 +101,19 @@ function describeError(err) {
  * 取得「上一期」觸及摘要（優先讀快取；沒有才呼叫 Meta API）
  * 失敗不影響主報告，回傳 available:false
  */
-async function buildPrevPeriodSummary(brandKey, startDate, endDate, currKpi, onProgress) {
+async function buildPrevPeriodSummary(brandKey, startDate, endDate, onProgress) {
   const prev = getPreviousPeriod(startDate, endDate);
   try {
     const a = await getPeriodAnalysis(brandKey, prev.startDate, prev.endDate, onProgress);
     const k = a.kpi;
-    const reliable = isReliable(a);
     return {
       ...prev,
       available: true,
-      reliable,
+      reliable: isReliable(a),
+      missingReachRatio: missingReachRatio(a),
       totalReach: k.totalReach,
       totalPosts: k.totalPosts,
       overallEngagementRate: k.overallEngagementRate,
-      reachDeltaPct: reliable ? ((currKpi.totalReach - k.totalReach) / k.totalReach) * 100 : null,
     };
   } catch (err) {
     console.error('[Prev] 取得上一期失敗:', err.message);
@@ -198,9 +198,9 @@ app.post('/api/generate', async (req, res) => {
     ready.kpi = analysisResult.kpi;
     reportStep('previous');
     analysisResult.prevPeriod = await buildPrevPeriodSummary(
-      brandKey, startDate, endDate, analysisResult.kpi, detail => reportStep('previous', detail)
+      brandKey, startDate, endDate, detail => reportStep('previous', detail)
     );
-    ready.prevPeriod = summarizeComparison(analysisResult, endDate);
+    ready.prevPeriod = comparePreviousReach(analysisResult);
 
     if (geminiApiKey) {
       // AI 留言分析（Gemini）
