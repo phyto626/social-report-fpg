@@ -148,7 +148,7 @@ ${lowBlock}
  * @returns {Promise<object|null>}
  */
 async function callGeminiInsightAnalysis(prompt, geminiApiKey, retries = 3) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiApiKey}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
@@ -159,7 +159,7 @@ async function callGeminiInsightAnalysis(prompt, geminiApiKey, retries = 3) {
           maxOutputTokens: 4096,
         },
       }, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiApiKey },
         timeout: 60000,
       });
 
@@ -177,10 +177,7 @@ async function callGeminiInsightAnalysis(prompt, geminiApiKey, retries = 3) {
       const status = err.response?.status;
       const isRetryable = status === 503 || status === 429;
 
-      console.error(`[InsightAnalyzer] Gemini API 呼叫失敗（第 ${attempt} 次）:`, err.message);
-      if (err.response?.data) {
-        console.error('[InsightAnalyzer] 回應內容:', JSON.stringify(err.response.data).substring(0, 500));
-      }
+      console.error(`[InsightAnalyzer] Gemini API 呼叫失敗（第 ${attempt} 次），HTTP ${status || '無回應'}`);
 
       if (isRetryable && attempt < retries) {
         const waitSec = attempt * 3;

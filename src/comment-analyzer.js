@@ -71,7 +71,7 @@ function filterComments(comments, brandUsernames = []) {
  */
 async function callGeminiAnalysis(validComments, brandName, geminiApiKey, retries = 3) {
   const MODEL = 'gemini-3.8-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiApiKey}`;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
   // 準備留言文字（最多取前 200 則避免 token 過長）
   const sampleComments = validComments.slice(0, 200);
@@ -112,7 +112,7 @@ ${commentBlock}`;
           maxOutputTokens: 4096,
         },
       }, {
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiApiKey },
         timeout: 60000,
       });
 
@@ -131,10 +131,7 @@ ${commentBlock}`;
       const status = err.response?.status;
       const isRetryable = status === 503 || status === 429;
 
-      console.error(`[Gemini] API 呼叫失敗（第 ${attempt} 次）：`, err.message);
-      if (err.response?.data) {
-        console.error('[Gemini] 回應內容：', JSON.stringify(err.response.data).substring(0, 500));
-      }
+      console.error(`[Gemini] API 呼叫失敗（第 ${attempt} 次），HTTP ${status || '無回應'}`);
 
       if (isRetryable && attempt < retries) {
         const waitSec = attempt * 3;

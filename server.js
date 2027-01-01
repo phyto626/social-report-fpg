@@ -141,12 +141,15 @@ const BRANDS = {
   },
 };
 
+// 只回傳設定狀態。金鑰有效性要等 Gemini 實際回應才能確認。
+const getGeminiApiKey = () => process.env.GEMINI_API_KEY?.trim();
+
 // 取得可用品牌清單 API
 app.get('/api/brands', (req, res) => {
   const available = Object.values(BRANDS)
     .filter(b => b.pageId && b.accessToken)
     .map(b => ({ key: b.key, name: b.name }));
-  res.json({ brands: available });
+  res.set('Cache-Control', 'no-store').json({ brands: available, geminiConfigured: Boolean(getGeminiApiKey()) });
 });
 
 // 取得歷史報告 API：依「品牌 × 期間」分組
@@ -179,7 +182,7 @@ app.post('/api/generate', async (req, res) => {
     return res.status(400).json({ success: false, message: `品牌 "${brand}" 設定不完整或不存在。請檢查 .env 設定。` });
   }
 
-  const geminiApiKey = process.env.GEMINI_API_KEY;
+  const geminiApiKey = getGeminiApiKey();
   const stream = openProgressStream(req, res);
   const steps = GENERATE_STEPS.filter(s => geminiApiKey || !AI_STEPS.includes(s));
   // 數字一算好就跟著進度送出，讓使用者不必等 AI 分析跑完
@@ -476,7 +479,7 @@ if (isVercel && !isBlobEnabled) {
   console.error('[Setup] Vercel Blob 未連結，請連接私有 Blob 儲存空間。');
 }
 
-if (!isVercel) app.listen(PORT, () => {
+if (!isVercel && require.main === module) app.listen(PORT, () => {
   console.log('='.repeat(50));
   console.log(`🌐 Web Server 啟動成功！`);
   console.log(`🚀 請在瀏覽器開啟: http://localhost:${PORT}`);

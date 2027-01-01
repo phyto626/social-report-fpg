@@ -102,7 +102,7 @@ HTML 與 PPTX 的文字和數字都來自 `src/report-content.js`，兩份檔案
 | 留言洞察 | 有 AI 時列分類、原文與貼文方向；沒有時只寫留言總數 |
 | 活動方向範本 | 預設不勾選。依節慶套用的固定句型，沒有參考本期數據 |
 
-AI 分析需要 `GEMINI_API_KEY`。沒有設定或呼叫失敗時，產報完成的畫面會說明原因，報告裡不會出現範例內容。
+AI 分析需要 `GEMINI_API_KEY`。若缺少設定，選擇「留言洞察」或「內容特徵」時就會提示。若已設定但呼叫失敗，產報完成後會顯示提示。
 
 ---
 
@@ -198,7 +198,7 @@ FB_API_VERSION=v21.0
 
 ---
 
-## ☁️ 雲端部署與維護 (Render + GitHub)
+## ☁️ 雲端部署與維護 (Vercel + GitHub)
 
 ### Vercel 部署
 
@@ -219,35 +219,17 @@ FB_API_VERSION=v21.0
 
 `/api/generate`、趨勢與比較功能會即時呼叫 Meta。Vercel 函式最長執行時間受專案方案限制；大量貼文期間可能超時，請先以較短日期區間驗證。
 
-現在專案已經成功部署在 [Render](https://render.com/)，如果你需要修改網頁外觀或分析邏輯，請遵循以下步驟：
+### 設定 Gemini 與排查缺少金鑰的提示
 
-### 1. 修改與更新網頁內容
-在本機電腦進行任何檔案修改（例如：修改 `public/index.html` 或 `src/data-analyzer.js`）後，請在終端機執行：
+1. 在 [Google AI Studio](https://aistudio.google.com/app/apikey) 管理 Gemini 金鑰。只將金鑰存入伺服器的環境變數，勿貼到聊天、前端或 Git。
+2. 在 Vercel 專案的 **Settings → Environment Variables** 設定 `GEMINI_API_KEY`，確認套用到 **Production**。只在 Preview、Render 或本機設定不會影響正式站。
+3. 儲存後，從 **Deployments** 重新部署正式版，或讓下一次 `main` 部署套用設定。本機則在專案根目錄的 `.env` 填入金鑰後重啟服務。
+4. 在正式站查看 `/api/brands` 的 `geminiConfigured`。值為 `true` 代表新部署讀到了非空金鑰，無法以此判斷金鑰是否有效或配額是否足夠。此檢查不會產生報告或呼叫 Gemini。
+5. 選擇至少有三篇貼文和三則有效留言的期間，產生完整報告，確認「留言洞察」與「內容特徵」有分析結果。過去的報告不會自動更新，重新產生會取代同品牌、同期間的舊檔。
 
-```bash
-# 進入專案目錄
-cd c:\Users\orc62\Downloads\social
+### 更新正式站與 Facebook 權杖
 
-# 步驟一：將變動加入暫存區
-git add .
-
-# 步驟二：提交變動並註明修改原因
-git commit -m "修正網頁標題或更新邏輯"
-
-# 步驟三：推送至 GitHub (這會觸發 Render 自動重新發布)
-git push
-```
-*   執行完 `git push` 後，Render 會在 2-3 分鐘內自動偵測到更新並重新部屬。
-
-### 2. 更新 Facebook 權杖 (Token) 或 Page ID
-**⚠️ 安全提醒：請勿將權杖直接寫在程式碼裡推送到 GitHub！**
-
-如果你的權杖過期或需要更換粉專，請直接到 **Render 管理介面**：
-1. 登入 [Render](https://dashboard.render.com/)。
-2. 點擊你的 Web Service (`social-report-fpg`)。
-3. 點擊左側選單的 **"Environment"**。
-4. 在這裡直接修改 `FB_PAGE_ACCESS_TOKEN` 或 `FB_PAGE_ID` 並點擊 **"Save Changes"**。
-5. 儲存後伺服器會自動重啟並套用新設定。
+GitHub 的 `main` 分支更新時會觸發 Vercel 正式部署。更新粉專憑證時，請在同一專案的 Production 環境修改對應品牌的 Page ID 和 Access Token，儲存後重新部署。
 
 ---
 
