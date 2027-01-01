@@ -184,7 +184,8 @@ app.post('/api/generate', async (req, res) => {
 
   const geminiApiKey = getGeminiApiKey();
   const stream = openProgressStream(req, res);
-  const steps = GENERATE_STEPS.filter(s => geminiApiKey || !AI_STEPS.includes(s));
+  const sections = normalizeSections(selectedSections);
+  const steps = GENERATE_STEPS.filter(s => !AI_STEPS.includes(s) || (geminiApiKey && sections[s]));
   // 數字一算好就跟著進度送出，讓使用者不必等 AI 分析跑完
   const ready = {};
   const reportStep = (step, detail = {}) => stream.progress({ steps, step, ...ready, ...detail });
@@ -209,29 +210,26 @@ app.post('/api/generate', async (req, res) => {
     );
     ready.prevPeriod = comparePreviousReach(analysisResult);
 
-    if (geminiApiKey) {
-      // AI 留言分析（Gemini）
+    analysisResult.commentInsights = null;
+    analysisResult.aiInsights = null;
+    if (steps.includes('comments')) {
       console.log('[Web API] 正在進行 AI 留言分析...');
       reportStep('comments');
       analysisResult.commentInsights = await analyzeComments(
         analysisResult.posts, brandConfig.name, { geminiApiKey }
       );
-
-      // AI 內容特徵分析（Gemini）
+    }
+    if (steps.includes('insights')) {
       console.log('[Web API] 正在進行 AI 內容特徵分析...');
       reportStep('insights');
       analysisResult.aiInsights = await analyzeInsights(
         analysisResult.posts, brandConfig.name, brandKey, { geminiApiKey }
       );
-    } else {
-      console.log('[Web API] 未設定 GEMINI_API_KEY，跳過 AI 分析。');
-      analysisResult.commentInsights = null;
-      analysisResult.aiInsights = null;
     }
 
     reportStep('files');
     // 保留完整分析結果與區塊選擇，之後補產的簡報才會跟這份報告一致
-    analysisResult.sections = normalizeSections(selectedSections);
+    analysisResult.sections = sections;
     reportDataCache[`${brandKey}_${startDate}_${endDate}`] = analysisResult;
     await saveAnalysis(outputDir, brandKey, startDate, endDate, analysisResult, 'analysis');
 

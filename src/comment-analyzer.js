@@ -6,7 +6,7 @@
  *  2. 篩選過濾無效留言（純 emoji、字數不足、品牌自己的回覆）
  *  3. 呼叫 Gemini API 進行分類、歸納代表留言、產出建議方向
  */
-const axios = require('axios');
+const { generateJson } = require('./gemini-client');
 
 // ───── 預設白名單：品牌帳號名稱（小寫比對） ─────
 const DEFAULT_BRAND_USERNAMES = [
@@ -69,10 +69,7 @@ function filterComments(comments, brandUsernames = []) {
  * @param {string} geminiApiKey — API key
  * @returns {Promise<object>} AI 結構化分析結果
  */
-async function callGeminiAnalysis(validComments, brandName, geminiApiKey, retries = 3) {
-  const MODEL = 'gemini-3.8-flash';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-
+function callGeminiAnalysis(validComments, brandName, geminiApiKey) {
   // 準備留言文字（最多取前 200 則避免 token 過長）
   const sampleComments = validComments.slice(0, 200);
   const commentBlock = sampleComments.map((c, i) => `${i + 1}. ${c}`).join('\n');
@@ -103,46 +100,7 @@ async function callGeminiAnalysis(validComments, brandName, geminiApiKey, retrie
 以下為留言：
 ${commentBlock}`;
 
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const response = await axios.post(endpoint, {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 4096,
-        },
-      }, {
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiApiKey },
-        timeout: 60000,
-      });
-
-      const raw = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-      // 嘗試解析 JSON（可能包裹在 ```json ... ``` 中）
-      const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        console.error('[Gemini] 無法從回應中提取 JSON：', raw.substring(0, 300));
-        return null;
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-      return parsed;
-    } catch (err) {
-      const status = err.response?.status;
-      const isRetryable = status === 503 || status === 429;
-
-      console.error(`[Gemini] API 呼叫失敗（第 ${attempt} 次），HTTP ${status || '無回應'}`);
-
-      if (isRetryable && attempt < retries) {
-        const waitSec = attempt * 3;
-        console.log(`[Gemini] 伺服器壅塞（${status}），${waitSec} 秒後自動重試...`);
-        await new Promise(resolve => setTimeout(resolve, waitSec * 1000));
-      } else {
-        return null;
-      }
-    }
-  }
-  return null;
+  return generateJson(prompt, geminiApiKey);
 }
 
 // ───── 主流程 ─────
@@ -198,13 +156,15 @@ async function analyzeComments(posts, brandName, options = {}) {
   console.log(`[CommentAnalyzer] 正在呼叫 Gemini AI 分析 ${validComments.length} 則留言...`);
   const result = await callGeminiAnalysis(validComments, brandName, geminiApiKey);
 
-  if (!result) {
+  if (!Array.isArray(result?.categories) || !result.categories.length ||
+      !result.categories.every(item => typeof item?.category === 'string' &&
+        Array.isArray(item.representativeComments ?? []))) {
     return {
       source: 'error',
       totalRaw: allComments.length,
       totalValid: validComments.length,
       categories: [],
-      summary: 'AI 分析呼叫失敗，請確認 GEMINI_API_KEY 是否正確。',
+      summary: 'AI 留言分析未取得可用結果。',
     };
   }
 
@@ -212,7 +172,8 @@ async function analyzeComments(posts, brandName, options = {}) {
     source: 'gemini',
     totalRaw: allComments.length,
     totalValid: validComments.length,
-    ...result,
+    categories: result.categories,
+    summary: typeof result.summary === 'string' ? result.summary : '',
   };
 }
 
