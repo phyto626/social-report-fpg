@@ -290,6 +290,7 @@
                         <p id="successMeta" class="text-sm text-sub mt-1 mb-4"></p>
                         <div id="resultKpis" class="mb-4"></div>
                         <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
+                        <button type="button" id="retryComments" class="btn btn-secondary w-full mb-3" hidden>只重試留言分析</button>
                         <div class="result-links">
                             <a href="#" id="linkHtml" target="_blank" class="btn btn-primary">開啟報告<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg></a>
                             <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
@@ -1109,7 +1110,10 @@
             box.scrollIntoView({ block: 'nearest' });
         }
 
-        document.getElementById('generateBtn').addEventListener('click', async () => {
+        byId('generateBtn').addEventListener('click', () => generateReport());
+        byId('retryComments').addEventListener('click', () => generateReport(byId('retryComments').dataset.version));
+
+        async function generateReport(retryCommentsFor) {
             if (generateInFlight) return;
             const startDate = document.getElementById('startDate').value;
             const endDate = document.getElementById('endDate').value;
@@ -1137,7 +1141,9 @@
             if (jobElapsedTimer) clearInterval(jobElapsedTimer);
             jobElapsedTimer = setInterval(showElapsed, 1000);
             // 第一筆串流回應才知道這次有沒有 AI 步驟。
-            renderJobProgress({ steps: ['fetch', 'previous', 'files'], step: 'fetch' });
+            renderJobProgress(retryCommentsFor
+                ? { steps: ['comments', 'files'], step: 'comments', note: '正在重新分析原報告的留言，保留其他章節' }
+                : { steps: ['fetch', 'previous', 'files'], step: 'fetch' });
             progressPanel.style.display = 'block';
             progressPanel.scrollIntoView({ block: 'nearest' });
 
@@ -1153,7 +1159,7 @@
                 const data = await fetchWithProgress('/api/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ startDate, endDate, brand: currentBrand, selectedSections }),
+                    body: JSON.stringify({ startDate, endDate, brand: currentBrand, selectedSections, retryCommentsFor }),
                 }, renderJobProgress, '連線在完成前中斷。請先到「歷史報告」確認這份報告是否已產生，再決定要不要重試。');
                 if (data.success) {
                     currentKpi = data.kpi;
@@ -1166,6 +1172,8 @@
                     aiGaps.innerHTML = (data.aiGaps || []).map(text => `<li>${escapeHtml(text)}</li>`).join('');
                     aiGaps.style.display = data.aiGaps?.length ? 'block' : 'none';
 
+                    byId('retryComments').hidden = !data.retryCommentsFor;
+                    byId('retryComments').dataset.version = data.retryCommentsFor || '';
                     lastReportUrl = data.reportUrl;
                     lastExcelUrl = data.excelUrl || '';
                     document.getElementById('linkHtml').href = data.reportUrl;
@@ -1196,6 +1204,10 @@
                 clearInterval(jobElapsedTimer);
                 jobElapsedTimer = null;
                 progressPanel.style.display = 'none';
+                if (retryCommentsFor && errorMsg.style.display === 'block') {
+                    statusContainer.style.display = 'block';
+                    byId('aiGaps').style.display = 'none';
+                }
                 formFields.inert = false;
                 generateInFlight = false;
                 btn.disabled = false;
@@ -1203,7 +1215,7 @@
                 renderExistingNote();
                 [statusContainer, errorMsg].find(el => el.style.display === 'block')?.scrollIntoView({ block: 'nearest' });
             }
-        });
+        }
 
         /** 複製連結，結果直接顯示在按鈕上，兩秒後還原 */
         function setupCopy(id, getUrl) {

@@ -212,7 +212,7 @@ function commentInsights(analysis) {
     return {
       kind: 'ai',
       heading: most.percentage ? `留言最常談「${most.category}」，約佔 ${most.percentage}%` : SECTIONS.comments,
-      note: `由 AI 分類 ${num(ci.totalValid)} 則有效留言（原始 ${num(ci.totalRaw)} 則，已排除純表情、過短與品牌自己的回覆），比例為估計值。`,
+      note: `由 AI 分類 ${num(ci.sampleSize ?? ci.totalValid)} 則有效留言（原始 ${num(ci.totalRaw)} 則，篩選後 ${num(ci.totalValid)} 則），比例為估計值。`,
       items: ci.categories.map((c) => ({
         name: c.category || '',
         percentage: c.percentage || null,
@@ -221,6 +221,10 @@ function commentInsights(analysis) {
       })),
       summary: ci.summary || '',
     };
+  }
+  if (ci?.source === 'error' && ci.reason) {
+    const note = `本期共 ${num(sum(analysis.posts, p => p.comments || 0))} 則留言，篩選後有 ${num(ci.totalValid)} 則有效留言。AI 分類未完成。`;
+    return { kind: 'none', heading: SECTIONS.comments, note, items: [], summary: '' };
   }
   const note = ci?.source === 'insufficient'
     ? `有效留言只有 ${ci.totalValid} 則（原始 ${ci.totalRaw} 則），數量太少，沒有分類。`
@@ -296,7 +300,7 @@ function describeAiGaps(analysis, hasApiKey, errors = {}) {
   }
   const gaps = [];
   if (comments && analysis.commentInsights?.source === 'insufficient') gaps.push('有效留言不到 3 則，沒有做留言分類。');
-  else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push(`AI 留言分析失敗，報告只列留言總數。${errors.comments || 'Gemini 未提供有效的留言分類'}。`);
+  else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push(`AI 留言分析失敗。${errors.comments || analysis.commentInsights?.reason || 'Gemini 未提供有效的留言分類'}。`);
   if (insights && !analysis.aiInsights && analysis.posts.length >= 3) gaps.push(`AI 內容特徵分析失敗，報告改列貼文比較。${errors.insights || 'Gemini 未提供有效的內容特徵'}。`);
   return gaps;
 }

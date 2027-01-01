@@ -59,12 +59,15 @@ async function loadUsableAnalysis(outputDir, brandKey, startDate, endDate) {
   return null;
 }
 
-async function saveAnalysis(outputDir, brandKey, startDate, endDate, analysis, kind) {
+async function saveAnalysis(outputDir, brandKey, startDate, endDate, analysis, kind, { required = false } = {}) {
   const name = cacheFileName(brandKey, startDate, endDate, kind);
   try {
     await saveArtifact(outputDir, name, JSON.stringify(analysis), 'application/json');
+    return true;
   } catch (e) {
+    if (required) throw e;
     console.error('[Cache] 寫入快取失敗:', name, e.message);
+    return false;
   }
 }
 

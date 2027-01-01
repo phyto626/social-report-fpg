@@ -72,7 +72,9 @@ test('產報前的 Gemini 設定與實際分析步驟一致，前端及網址不
     assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent');
     assert.equal(body.generationConfig.responseMimeType, 'application/json');
     assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
-    assert.ok(options.timeout > 0 && options.timeout <= 90000);
+    const isComment = body.contents[0].parts[0].text.includes('請問如何使用1');
+    assert.ok(options.timeout > 0 && options.timeout <= (isComment ? 135000 : 90000));
+    assert.equal(Boolean(body.generationConfig.responseSchema), isComment);
     assert.equal(body.tools, undefined);
     assert.equal(options.headers['x-goog-api-key'], key);
   }
