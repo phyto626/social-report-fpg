@@ -45,3 +45,12 @@ test('期間名稱', () => {
   assert.equal(R.label('2026-11-01', '2026-11-30'), '2026 年 11 月');
   assert.equal(R.label('2026-11-01', '2026-11-29'), '2026/11/01 – 2026/11/29');
 });
+
+test('產報摘要依整月、跨年或自訂區間顯示比較基準', () => {
+  assert.deepEqual(R.describe('2026-01-01', '2026-01-31'), {
+    label: '2026 年 1 月', whole: true, days: 31, basis: '2025 年 12 月',
+  });
+  assert.equal(R.describe('2024-02-01', '2024-02-29').days, 29);
+  assert.equal(R.describe('2026-01-01', '2026-01-08').basis, '前 8 天');
+  assert.equal(R.describe('2026-01-01', '2026-03-31').basis, '前 90 天');
+});

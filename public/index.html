@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-    <title>Social Report Tool｜社群月報</title>
+    <title>Social Report｜社群月報</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
     <!-- 只下載用到的圖示；新增圖示時要把名稱加進 icon_names（依字母排序） -->
@@ -23,13 +23,13 @@
             theme: {
                 extend: {
                     "colors": {
-                        "ink": "#171717",
-                        "sub": "#525252",
-                        "muted": "#6b6b6b",
-                        "line": "#e5e5e5",
-                        "raised": "#f4f4f5",
-                        "page": "#fafafa",
-                        "accent": { "DEFAULT": "#060E9F", "dark": "#04097a", "soft": "#eef0ff" }
+                        "ink": "#111925",
+                        "sub": "#525D71",
+                        "muted": "#647084",
+                        "line": "#DCE2EB",
+                        "raised": "#F1F4F9",
+                        "page": "#F5F7FB",
+                        "accent": { "DEFAULT": "#1629C5", "dark": "#04097a", "soft": "#EEF1FF" }
                     },
                     "fontFamily": {
                         "body": ["Inter", "Noto Sans TC", "sans-serif"]
@@ -39,7 +39,7 @@
         }
     </script>
     <style>
-        :root { --ink: #171717; --sub: #525252; --muted: #6b6b6b; --line: #e5e5e5; --raised: #f4f4f5; --accent: #060E9F; --accent-dark: #04097a; --accent-soft: #eef0ff; --ease: cubic-bezier(0.22, 1, 0.36, 1); }
+        :root { --ink: #111925; --sub: #525D71; --muted: #647084; --line: #DCE2EB; --raised: #F1F4F9; --accent: #1629C5; --accent-dark: #04097a; --accent-soft: #EEF1FF; --ease: cubic-bezier(0.22, 1, 0.36, 1); }
         body { font-family: 'Inter', 'Noto Sans TC', sans-serif; line-break: strict; }
         h1, h2, h3 { text-wrap: balance; }
         :where(a, button, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -85,7 +85,7 @@
         .up { color: #15803d; font-weight: 700; }
         .down { color: #b91c1c; font-weight: 700; }
 
-        /* 圓點：實心＝已完整，空心＝還沒過完或不滿一週 */
+        /* 圓點：實心＝已完整，空心＝本月至今或不滿一週 */
         .dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; }
         .dot-fpg { background: #0057B7; }
         .dot-ecoco { background: #FF5000; }
@@ -95,19 +95,16 @@
 
         /* 主選單：桌機置中，手機三個並排 */
         .main-nav { display: grid; grid-template-columns: repeat(3, 1fr); }
-        .main-nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-bottom: 2px solid transparent; font-size: 15px; font-weight: 500; color: var(--sub); white-space: nowrap; transition: border-color .15s var(--ease), color .15s var(--ease); }
+        .main-nav a { justify-content: center; color: var(--sub); white-space: nowrap; transition: color .15s var(--ease); }
         .main-nav a:hover { color: var(--ink); }
         .main-nav a[aria-selected=true] { border-color: var(--accent); color: var(--accent); }
         .main-nav a:focus-visible { outline-offset: -4px; }
-        @media (min-width: 768px) { .main-nav a { min-height: 56px; } }
 
         /* 選擇品牌 */
         .brand-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border: 1px solid #d4d4d4; border-radius: 8px; cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
-        .brand-option:hover { background: var(--raised); }
         .brand-option .mark { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px; border: 2px solid #a3a3a3; border-radius: 50%; background: #fff; }
         input:checked + .brand-option { background: var(--accent-soft); border-color: var(--accent); }
         input:checked + .brand-option .mark { border-color: var(--accent); }
-        input:checked + .brand-option .mark::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
         input:focus-visible + .brand-option { outline: 2px solid var(--accent); outline-offset: 2px; }
         .check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px; border-radius: 8px; font-size: 14px; line-height: 1.35; cursor: pointer; transition: background-color .15s var(--ease); }
         .check-row:hover { background: var(--raised); }
@@ -158,117 +155,162 @@
             .step[data-state=active] .step-node::after { animation: none; border-color: rgba(6,14,159,0.35); }
         }
     </style>
+    <link rel="stylesheet" href="/dashboard.css"/>
+    <script src="/dashboard-ui.js"></script>
 </head>
 <body class="bg-page text-ink min-h-screen flex flex-col">
-    <nav class="w-full sticky -top-12 md:top-0 z-50 bg-white border-b border-line px-4 md:px-8">
-        <!-- 手機往下捲時，標誌列會收起，只留選單 -->
-        <div class="max-w-7xl mx-auto -mb-px md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
-            <div class="h-12 md:h-auto flex items-center font-bold text-lg text-ink">Social Report Tool</div>
+    <svg width="0" height="0" class="absolute" aria-hidden="true">
+        <symbol id="i-add" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v5h5M8 14h8m-4-4v8"/></symbol>
+        <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 4v5h5M3 9a9 9 0 1 1 1 8M12 7v5l4 2"/></symbol>
+        <symbol id="i-graph" viewBox="0 0 24 24"><path d="M4 20v-7h2v7zM11 20V8h2v12zM18 20V3h2v17z"/></symbol>
+        <symbol id="i-cal" viewBox="0 0 24 24"><path d="M3 4h18v17H3zM3 10h18M7 2v5M17 2v5"/></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4 13h7l-1 9 10-12h-7Z"/></symbol>
+        <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5v5h5M9 13h6M9 17h4"/></symbol>
+        <symbol id="i-tune" viewBox="0 0 24 24"><path d="M2 7h3m6 0h11M2 17h11m6 0h3M5 7a3 3 0 1 1 6 0 3 3 0 1 1-6 0M13 17a3 3 0 1 1 6 0 3 3 0 1 1-6 0"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+        <symbol id="i-open" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M8 18C8 14 4.5 14 4.5 9a7.5 7.5 0 1 1 15 0c0 5-3.5 5-3.5 9ZM10 22h4"/></symbol>
+        <symbol id="i-tick" viewBox="0 0 24 24"><path pathLength="1" d="M5 12l5 5 9-10"/></symbol>
+    </svg>
+    <nav class="site-nav sticky -top-12 md:top-0 z-50 bg-white border-b border-line">
+        <div class="shell nav-inner">
+            <div class="wordmark"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Social Report</div>
             <div class="main-nav" role="tablist" aria-label="主選單">
-                <a id="navDashboard" href="#" role="tab" aria-selected="true" aria-controls="tabDashboard" onclick="switchTab('dashboard'); return false;">產生報告</a>
-                <a id="navReports" href="#" role="tab" aria-selected="false" aria-controls="tabReports" onclick="switchTab('reports'); return false;">歷史報告</a>
-                <a id="navTrends" href="#" role="tab" aria-selected="false" aria-controls="tabTrends" onclick="switchTab('trends'); return false;">趨勢總覽</a>
+                <a id="navDashboard" href="#" role="tab" aria-selected="true" aria-controls="tabDashboard" onclick="switchTab('dashboard'); return false;"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>產生報告</a>
+                <a id="navReports" href="#" role="tab" aria-selected="false" aria-controls="tabReports" onclick="switchTab('reports'); return false;"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>歷史報告</a>
+                <a id="navTrends" href="#" role="tab" aria-selected="false" aria-controls="tabTrends" onclick="switchTab('trends'); return false;"><svg class="icon" aria-hidden="true"><use href="#i-graph"/></svg>趨勢總覽</a>
             </div>
-            <span class="hidden md:block text-right text-xs text-muted">內部工具</span>
+            <span id="connection" role="status">確認品牌中…</span>
         </div>
     </nav>
-    <main class="flex-grow flex items-start justify-center px-4 md:px-8 py-6 md:py-10">
-        <!-- 產生報告 -->
-        <div id="tabDashboard" class="max-w-4xl w-full flex flex-col">
-            <h1 class="text-2xl md:text-3xl font-bold text-ink mb-4">產生社群報告</h1>
-
-            <div class="card p-5 md:p-8 space-y-8">
-                <!-- 產生期間鎖住這一段，避免結果和表單對不上 -->
-                <div id="formFields" class="space-y-8">
-                <!-- 品牌由 /api/brands 動態載入 -->
-                <section>
-                    <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">1</span>選擇品牌</h2>
-                    <p id="brandOptionsEmpty" class="hidden text-sm text-red-700 font-medium mb-2">目前沒有可用的品牌：請在伺服器 .env 設定 FPG／ECOCO 的 PAGE_ID 與 ACCESS_TOKEN。</p>
-                    <div id="brandOptions" class="grid grid-cols-1 md:grid-cols-2 gap-3" role="radiogroup" aria-label="選擇品牌"></div>
-                </section>
-
-                <section>
-                    <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">2</span>選擇期間</h2>
-                    <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="期間快選">
-                        <button type="button" class="chip" data-preset="lastMonth" aria-pressed="false">上個月</button>
-                        <button type="button" class="chip" data-preset="thisMonth" aria-pressed="false">本月至今</button>
-                        <button type="button" class="chip" data-preset="lastQuarter" aria-pressed="false">上一季</button>
-                    </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div>
-                            <label for="startDate" class="block text-sm text-sub mb-1">開始日期</label>
-                            <input type="date" id="startDate" class="field w-full cursor-pointer">
+    <main class="shell flex-grow">
+        <div id="tabDashboard" role="tabpanel" aria-labelledby="navDashboard" class="flex flex-col">
+            <h1>產生社群報告</h1>
+            <div class="report-layout">
+                <div id="formFields" class="card">
+                    <section>
+                        <h2>選擇品牌</h2>
+                        <p id="brandOptionsEmpty" class="hidden text-sm text-sub" role="status">尚未連接 Facebook 粉絲專頁。請聯絡管理員設定品牌帳號。</p>
+                        <div id="brandOptions" role="radiogroup" aria-label="選擇品牌"></div>
+                    </section>
+                    <section>
+                        <h2>分析期間</h2>
+                        <div class="options periods" role="group" aria-label="期間快選">
+                            <button type="button" class="chip" data-preset="lastMonth" aria-pressed="true">上個月</button>
+                            <button type="button" class="chip" data-preset="thisMonth" aria-pressed="false">本月至今</button>
+                            <button type="button" class="chip" data-preset="lastQuarter" aria-pressed="false">上一季</button>
+                            <button type="button" class="chip" data-preset="custom" aria-pressed="false" aria-controls="customDates">自訂期間</button>
                         </div>
-                        <div>
-                            <label for="endDate" class="block text-sm text-sub mb-1">結束日期</label>
-                            <input type="date" id="endDate" class="field w-full cursor-pointer">
+                        <div id="customDates" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3" hidden>
+                            <div>
+                                <label for="startDate" class="block text-sm text-sub mb-1">開始日期</label>
+                                <input type="date" id="startDate" class="field w-full cursor-pointer">
+                            </div>
+                            <div>
+                                <label for="endDate" class="block text-sm text-sub mb-1">結束日期</label>
+                                <input type="date" id="endDate" class="field w-full cursor-pointer">
+                            </div>
                         </div>
-                    </div>
-                    <p id="rangeSummary" class="text-sm text-sub mt-3 leading-relaxed" aria-live="polite"></p>
-                    <p id="longRangeWarning" class="hidden text-sm text-amber-800 mt-2">目前區間超過一季，建議分段產報以降低逾時或 API 限制風險。</p>
-                </section>
-
-                <section>
-                    <h2 class="flex items-baseline gap-2 text-[15px] font-bold text-ink mb-3"><span class="text-muted font-medium tabular-nums">3</span>選擇報告內容</h2>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-x-2 -mx-2">
-                            <label class="check-row"><input type="checkbox" id="chkKpi" value="kpi" checked>結論與關鍵數字</label>
-                            <label class="check-row"><input type="checkbox" id="chkTopPost" value="topPost" checked>互動率最高的貼文</label>
-                            <label class="check-row"><input type="checkbox" id="chkContent" value="content" checked>觸及與素材型式</label>
-                            <label class="check-row"><input type="checkbox" id="chkPosts" value="posts" checked>貼文明細</label>
-                            <label class="check-row"><input type="checkbox" id="chkInsights" value="insights" checked>內容特徵</label>
-                            <label class="check-row"><input type="checkbox" id="chkComments" value="comments" checked>留言洞察</label>
-                            <label class="check-row"><input type="checkbox" id="chkPlan" value="plan">活動方向範本</label>
-                    </div>
-                    <p class="text-xs text-muted mt-2 leading-relaxed">「活動方向範本」是依節慶套用的固定句型，沒有參考本期數據，放進報告前請先修改。</p>
-                </section>
+                        <div id="datePreview"><svg class="icon" aria-hidden="true"><use href="#i-cal"/></svg><span id="rangeSummary"></span></div>
+                        <p id="dateNote" class="text-sm text-sub mt-2 empty:hidden"></p>
+                        <p id="longRangeWarning" class="hidden text-sm text-amber-800 mt-2">區間超過一季，建議分段產生報告，降低逾時或 API 限制風險。</p>
+                    </section>
+                    <section>
+                        <div class="mode-heading">
+                            <h2>報告模式</h2>
+                            <button id="showChapters" type="button" aria-expanded="false" aria-controls="chapters"><span></span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+                        </div>
+                        <div class="options modes" role="group" aria-label="報告模式">
+                            <button type="button" class="chip" data-mode="quick" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>快速摘要<span class="checked"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span></button>
+                            <button type="button" class="chip" data-mode="full" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>完整報告<span class="checked"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span></button>
+                            <button type="button" class="chip" data-mode="custom" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-tune"/></svg>自訂內容<span class="checked"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span></button>
+                        </div>
+                        <div id="chapters" hidden>
+                            <div class="grid grid-cols-2 gap-x-2 -mx-2">
+                                <label class="check-row"><input type="checkbox" id="chkKpi" value="kpi" checked>結論與關鍵數字</label>
+                                <label class="check-row"><input type="checkbox" id="chkTopPost" value="topPost" checked>互動率最高的貼文</label>
+                                <label class="check-row"><input type="checkbox" id="chkContent" value="content" checked>觸及與素材型式</label>
+                                <label class="check-row"><input type="checkbox" id="chkPosts" value="posts" checked>貼文明細</label>
+                                <label class="check-row"><input type="checkbox" id="chkInsights" value="insights" checked>內容特徵</label>
+                                <label class="check-row"><input type="checkbox" id="chkComments" value="comments" checked>留言洞察</label>
+                                <label class="check-row"><input type="checkbox" id="chkPlan" value="plan">活動方向範本</label>
+                            </div>
+                            <p id="planNote" class="text-sm text-muted mt-2" hidden>「活動方向範本」依節慶套用固定句型，沒有參考本期數據，分享前請先修改。</p>
+                        </div>
+                    </section>
                 </div>
-
-                <div id="errorMsg" role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium">
-                    <span class="material-symbols-outlined mr-1" aria-hidden="true">error</span>
-                    <span id="errorMsgText"></span>
-                </div>
-
-                <!-- 產生進度 -->
-                <div id="progressPanel" class="border-t border-line pt-8" style="display:none;">
-                    <div class="flex items-baseline justify-between gap-4">
-                        <h3 class="font-bold text-lg text-ink">正在產生報告</h3>
-                        <span id="jobElapsed" class="text-xs text-muted tabular-nums"></span>
+                <aside class="card report-preview" id="preview" aria-label="本次報告">
+                    <div class="preview-head">
+                        <div>
+                            <h2 id="previewTitle">本次報告</h2>
+                            <p id="previewPeriod"></p>
+                            <p class="flex items-center gap-3 font-bold"><span id="previewDot" class="dot" hidden></span><span id="previewBrand">尚未選擇品牌</span></p>
+                        </div>
+                        <svg class="paper" viewBox="0 0 150 160" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="37" y="8" width="98" height="121" rx="8" fill="#EBEFFF" stroke="#8397E5" transform="rotate(10 86 68)"/>
+                            <rect x="15" y="29" width="98" height="120" rx="7" fill="white"/>
+                            <path d="M31 48h35M31 59h20" stroke="#B5C2EF" stroke-width="3"/>
+                            <g stroke="none">
+                                <rect x="31" y="113" width="11" height="18" rx="2" fill="#D9E2FC"/>
+                                <rect x="49" y="99" width="11" height="32" rx="2" fill="#B5C4F4"/>
+                                <rect x="67" y="107" width="11" height="24" rx="2" fill="#96A9EF"/>
+                                <rect x="85" y="89" width="11" height="42" rx="2" fill="#7088E6"/>
+                            </g>
+                            <path class="pen-line" pathLength="1" d="M31 97l25-18 13 8 26-24M81 63h14v14" stroke-width="2.6"/>
+                        </svg>
                     </div>
-                    <ol id="jobSteps" class="stepper mt-6"></ol>
-                    <p id="jobDetail" class="lead-text text-sm text-center tabular-nums mt-4 mb-5"></p>
-                    <div id="jobKpis"></div>
-                    <p id="jobStatus" class="sr-only" aria-live="polite"></p>
-                </div>
-
-                <!-- 產生完成 -->
-                <div id="statusContainer" class="border-t border-line pt-8">
-                    <h3 class="font-bold text-lg text-ink flex items-center gap-2">
-                        <span class="material-symbols-outlined text-green-700" aria-hidden="true">check_circle</span>報告已產生
-                    </h3>
-                    <p id="successMeta" class="text-sm text-sub mt-1 mb-4"></p>
-                    <div id="resultKpis" class="mb-4"></div>
-                    <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <a href="#" id="linkHtml" target="_blank" class="btn btn-primary"><span class="material-symbols-outlined" aria-hidden="true">visibility</span>開啟報告</a>
-                        <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
-                        <a href="#" id="linkPptx" class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">slideshow</span>下載 PPTX</a>
+                    <dl id="summary" aria-live="polite">
+                        <div><dt>分析天數</dt><dd id="summaryDays"></dd></div>
+                        <div><dt>比較基準</dt><dd id="summaryCompare"></dd></div>
+                        <div><dt>報告內容</dt><dd id="summaryMode"></dd></div>
+                    </dl>
+                    <div id="errorMsg" role="alert" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium">
+                        <span class="material-symbols-outlined mr-1" aria-hidden="true">error</span>
+                        <span id="errorMsgText"></span>
                     </div>
-                    <p id="fileError" role="alert" class="text-sm text-red-700 mt-2 empty:hidden"></p>
-                    <div class="flex flex-wrap gap-x-6 mt-2">
-                        <button type="button" id="copyHtmlUrl" class="text-link">複製報告連結</button>
-                        <button type="button" id="copyExcelUrl" class="text-link">複製 Excel 連結</button>
-                        <span id="copyStatus" class="sr-only" role="status"></span>
-                    </div>
-                    <p class="text-xs text-muted mt-2 leading-relaxed">之後隨時可以到「歷史報告」重新下載，或補產 PPTX。</p>
-                </div>
 
-                <div class="pt-6 flex flex-col md:flex-row md:items-center justify-between gap-4 border-t border-line">
-                    <p id="existingNote" class="text-sm text-sub leading-relaxed" aria-live="polite"></p>
-                    <button id="generateBtn" class="btn btn-primary w-full md:w-auto md:min-w-[176px] shrink-0 !min-h-[48px] !text-[15px]">
-                        <span id="loader" class="spinner" style="display:none;"></span>
-                        <span id="btnText">產生報告</span>
-                    </button>
-                </div>
+                    <!-- 產生進度 -->
+                    <div id="progressPanel" style="display:none;">
+                        <div class="flex items-baseline justify-between gap-4">
+                            <h3 class="font-bold text-lg text-ink">正在產生報告</h3>
+                            <span id="jobPercent" class="font-bold text-accent tabular-nums"></span>
+                        </div>
+                        <div class="progress-track mt-4"><div id="jobBar" class="progress-fill"></div></div>
+                        <ol id="jobSteps" class="stepper mt-6"></ol>
+                        <p id="jobDetail" class="lead-text text-sm text-center tabular-nums mt-4 mb-5"></p>
+                        <div id="jobKpis"></div>
+                        <p id="jobElapsed" class="text-xs text-muted tabular-nums text-center mt-3"></p>
+                        <p id="jobStatus" class="sr-only" aria-live="polite"></p>
+                    </div>
+
+                    <!-- 產生完成 -->
+                    <div id="statusContainer">
+                        <p class="success-heading" role="status"><span class="checked"><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg></span>報告已產生</p>
+                        <p id="successMeta" class="text-sm text-sub mt-1 mb-4"></p>
+                        <div id="resultKpis" class="mb-4"></div>
+                        <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
+                        <div class="result-links">
+                            <a href="#" id="linkHtml" target="_blank" class="btn btn-primary">開啟報告<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg></a>
+                            <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
+                            <a href="#" id="linkPptx" class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">slideshow</span>下載 PPTX</a>
+                        </div>
+                        <p id="fileError" role="alert" class="text-sm text-red-700 mt-2 empty:hidden"></p>
+                        <div class="flex flex-wrap gap-x-6 mt-2">
+                            <button type="button" id="copyHtmlUrl" class="text-link">複製報告連結</button>
+                            <button type="button" id="copyExcelUrl" class="text-link">複製 Excel 連結</button>
+                            <span id="copyStatus" class="sr-only" role="status"></span>
+                        </div>
+                        <p class="text-xs text-muted mt-2 leading-relaxed">之後隨時可以到「歷史報告」重新下載，或補產 PPTX。</p>
+                    </div>
+
+                    <div id="submitArea">
+                        <p id="existingNote" class="text-sm text-sub leading-relaxed" aria-live="polite"></p>
+                        <button id="generateBtn" class="btn btn-primary w-full" disabled>
+                            <span id="btnText">產生報告</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+                        </button>
+                    </div>
+                </aside>
             </div>
 
             <section class="mt-8" aria-labelledby="recentTitle">
@@ -281,7 +323,7 @@
         </div>
 
         <!-- 歷史報告 -->
-        <div id="tabReports" class="max-w-4xl w-full flex flex-col" style="display: none;">
+        <div id="tabReports" role="tabpanel" aria-labelledby="navReports" class="flex flex-col" style="display: none;">
             <div class="mb-4">
                 <h1 class="text-2xl md:text-3xl font-bold text-ink">歷史報告</h1>
                 <p class="text-sm text-sub mt-1">依期間排列。缺少的 Excel 或 PPTX 可以直接補產，不必重抓 Facebook。</p>
@@ -298,11 +340,11 @@
         </div>
 
         <!-- 趨勢總覽 -->
-        <div id="tabTrends" class="max-w-7xl w-full flex flex-col" style="display: none;">
-            <div class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div id="tabTrends" role="tabpanel" aria-labelledby="navTrends" class="flex flex-col" style="display: none;">
+            <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 class="text-2xl md:text-3xl font-bold text-ink" id="trendTitle">趨勢總覽</h1>
-                    <p class="text-sm text-sub mt-1" id="trendSubtitle">台塑便利家與 ECOCO 社群的每月表現</p>
+                    <p class="text-sm text-sub mt-1" hidden id="trendSubtitle">台塑便利家與 ECOCO 社群的每月表現</p>
                 </div>
                 <div class="seg" role="group" aria-label="檢視方式">
                     <button type="button" id="modeTrend" aria-pressed="true" onclick="switchTrendMode('trend')">每月趨勢</button>
@@ -312,117 +354,122 @@
 
             <!-- 每月趨勢 -->
             <div id="trendModePanel">
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mb-4">
-                <div class="seg w-full sm:w-auto" role="group" aria-label="篩選品牌">
-                    <button type="button" id="filterAll" aria-pressed="true" onclick="filterPlatform('all')">全部</button>
-                    <button type="button" id="filterFpg" aria-pressed="false" onclick="filterPlatform('fpg')">台塑便利家</button>
-                    <button type="button" id="filterEcoco" aria-pressed="false" onclick="filterPlatform('ecoco')">ECOCO</button>
-                </div>
-                <select id="trendTimeSelect" aria-label="顯示月數" onchange="initTrendsDashboard(parseInt(this.value))" class="field cursor-pointer">
-                    <option value="3">最近 3 個月</option>
-                    <option value="6" selected>最近 6 個月</option>
-                    <option value="12">最近 12 個月</option>
-                </select>
-                <p class="flex-1 min-w-[160px] md:text-right text-xs text-muted leading-relaxed" id="trendDateRange"></p>
-            </div>
-            <div id="trendProgress" class="card px-5 py-4 mb-6" style="display:none;">
-                <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-3 text-sm">
-                    <span id="trendProgressText" class="font-bold text-ink"></span>
-                    <span class="text-xs text-muted">抓過的月份會存起來，下次直接顯示</span>
-                </div>
-                <div class="progress-track"><div id="trendProgressBar" class="progress-fill"></div></div>
-            </div>
-            <div id="trendError" role="alert" class="bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-4 mb-6 text-sm" style="display:none;">
-                <span id="trendErrorText"></span>
-                <button type="button" class="retry-btn" onclick="retryTrendMonths()">全部重試</button>
-            </div>
-            <div class="flex flex-col md:flex-row md:[&>*]:flex-1 gap-4 mb-4">
-                <div id="kpiCardFpg" class="card p-4 md:p-6">
-                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink"><span class="dot dot-fpg"></span>台塑便利家</h2>
-                    <div class="grid grid-cols-2 gap-4 mt-4">
-                        <div>
-                            <p class="text-sm text-sub">本期累計觸及</p>
-                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiFpgReach">—</p>
-                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiFpgReachDelta"></p>
-                        </div>
-                        <div>
-                            <p class="text-sm text-sub">本期平均互動率</p>
-                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiFpgEng">—</p>
-                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiFpgEngDelta"></p>
-                        </div>
+                <div class="trend-controls">
+                    <div class="options" role="group" aria-label="篩選品牌">
+                        <button class="chip" type="button" id="filterAll" aria-pressed="true" onclick="filterPlatform('all')">全部品牌</button>
+                        <button class="chip" type="button" id="filterFpg" aria-pressed="false" onclick="filterPlatform('fpg')"><span class="dot dot-fpg"></span>台塑便利家</button>
+                        <button class="chip" type="button" id="filterEcoco" aria-pressed="false" onclick="filterPlatform('ecoco')"><span class="dot dot-ecoco"></span>ECOCO</button>
+                    </div>
+                    <p id="trendDateRange"></p>
+                    <div class="month-select">
+                        <svg class="icon" aria-hidden="true"><use href="#i-cal"/></svg>
+                        <select id="trendTimeSelect" aria-label="顯示月數" onchange="initTrendsDashboard(parseInt(this.value))" class="field cursor-pointer">
+                            <option value="3">最近 3 個月</option>
+                            <option value="6" selected>最近 6 個月</option>
+                            <option value="12">最近 12 個月</option>
+                        </select>
                     </div>
                 </div>
-                <div id="kpiCardEcoco" class="card p-4 md:p-6">
-                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink"><span class="dot dot-ecoco"></span>ECOCO</h2>
-                    <div class="grid grid-cols-2 gap-4 mt-4">
-                        <div>
-                            <p class="text-sm text-sub">本期累計觸及</p>
-                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiEcocoReach">—</p>
-                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiEcocoReachDelta"></p>
-                        </div>
-                        <div>
-                            <p class="text-sm text-sub">本期平均互動率</p>
-                            <p class="figure text-2xl md:text-3xl mt-1" id="kpiEcocoEng">—</p>
-                            <p class="text-sm text-muted mt-1 min-h-[1.25rem]" id="kpiEcocoEngDelta"></p>
-                        </div>
+                <div id="trendProgress" class="card px-5 py-4 mb-6" style="display:none;">
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-3 text-sm">
+                        <span id="trendProgressText" class="font-bold text-ink"></span>
+                        <span class="text-xs text-muted">抓過的月份會存起來，下次直接顯示</span>
                     </div>
+                    <div class="progress-track"><div id="trendProgressBar" class="progress-fill"></div></div>
                 </div>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div class="card p-4 md:p-6">
-                    <div class="mb-4">
-                        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                            <h2 class="font-bold text-[15px] text-ink">觸及數趨勢<span class="ml-2 text-xs font-normal text-muted">每月累計</span></h2>
-                            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
-                                <span data-legend="fpg" class="flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span>
-                                <span data-legend="ecoco" class="flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span>
-                                <span class="flex items-center gap-2"><svg width="18" height="4" aria-hidden="true"><line x1="0" y1="2" x2="18" y2="2" stroke="#6b6b6b" stroke-width="2" stroke-dasharray="4 3"/></svg>上一期</span>
-                                <span class="flex items-center gap-2"><span class="dot dot-open"></span>還沒過完</span>
+                <div id="trendError" role="alert" class="bg-red-50 border border-red-200 text-red-800 rounded-xl px-5 py-4 mb-6 text-sm" style="display:none;">
+                    <span id="trendErrorText"></span>
+                    <button type="button" class="retry-btn" onclick="retryTrendMonths()">全部重試</button>
+                </div>
+                <div id="trendEmpty" class="card p-6 text-sub" role="status" hidden>尚未連接所選品牌的 Facebook 粉絲專頁，暫無趨勢資料。</div>
+                <div id="trendData">
+                    <div class="trend-pair">
+                        <section id="kpiCardFpg" class="card metric-card">
+                            <div class="metric-title"><h2><span class="dot dot-fpg"></span>台塑便利家</h2><span data-basis></span></div>
+                            <div class="metrics">
+                                <div>
+                                    <p class="metric-name">累計觸及</p>
+                                    <div class="metric-value"><span class="figure" id="kpiFpgReach">—</span><span class="spark" id="kpiFpgReachSpark" aria-hidden="true"></span></div>
+                                    <p class="metric-change" id="kpiFpgReachDelta"></p>
+                                </div>
+                                <div>
+                                    <p class="metric-name">月平均互動率</p>
+                                    <div class="metric-value"><span class="figure" id="kpiFpgEng">—</span><span class="spark" id="kpiFpgEngSpark" aria-hidden="true"></span></div>
+                                    <p class="metric-change" id="kpiFpgEngDelta"></p>
+                                </div>
                             </div>
-                        </div>
-                        <div id="reachInsight" class="lead-text text-[15px] mt-2 min-h-[3rem]" aria-live="polite"></div>
-                    </div>
-                    <div style="height:240px;position:relative;"><canvas id="reachChart" role="img" aria-label="每月觸及折線圖，實線為本期、虛線為上一期；數字見下方數據明細"></canvas></div>
-                </div>
-                <div class="card p-4 md:p-6">
-                    <div class="mb-4">
-                        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                            <h2 class="font-bold text-[15px] text-ink">互動率比較<span class="ml-2 text-xs font-normal text-muted">每月平均</span></h2>
-                            <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
-                                <span data-legend="fpg" class="flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span>
-                                <span data-legend="ecoco" class="flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span>
-                                <span class="flex items-center gap-2"><span class="dot dot-open"></span>還沒過完</span>
+                        </section>
+                        <section id="kpiCardEcoco" class="card metric-card">
+                            <div class="metric-title"><h2><span class="dot dot-ecoco"></span>ECOCO</h2><span data-basis></span></div>
+                            <div class="metrics">
+                                <div>
+                                    <p class="metric-name">累計觸及</p>
+                                    <div class="metric-value"><span class="figure" id="kpiEcocoReach">—</span><span class="spark" id="kpiEcocoReachSpark" aria-hidden="true"></span></div>
+                                    <p class="metric-change" id="kpiEcocoReachDelta"></p>
+                                </div>
+                                <div>
+                                    <p class="metric-name">月平均互動率</p>
+                                    <div class="metric-value"><span class="figure" id="kpiEcocoEng">—</span><span class="spark" id="kpiEcocoEngSpark" aria-hidden="true"></span></div>
+                                    <p class="metric-change" id="kpiEcocoEngDelta"></p>
+                                </div>
                             </div>
-                        </div>
-                        <div id="engagementInsight" class="lead-text text-[15px] mt-2 min-h-[3rem]" aria-live="polite"></div>
+                        </section>
                     </div>
-                    <div style="height:240px;position:relative;"><canvas id="engagementChart" role="img" aria-label="每月互動率長條圖；數字見下方數據明細"></canvas></div>
-                </div>
-            </div>
-            <div class="card overflow-hidden">
-                <div class="px-4 md:px-5 py-4">
-                    <h2 class="font-bold text-[15px] text-ink">數據明細</h2>
-                    <p class="text-xs text-muted mt-1">資料來源：Meta Graph API</p>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th rowspan="2" scope="col" class="text-left align-bottom">月份</th>
-                                <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span></th>
-                                <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span></th>
-                            </tr>
-                            <tr class="[&>th]:!pt-1 [&>th]:!font-medium">
-                                <th scope="col" class="text-right">觸及</th>
-                                <th scope="col" class="text-right">互動率</th>
-                                <th scope="col" class="text-right">觸及</th>
-                                <th scope="col" class="text-right">互動率</th>
-                            </tr>
-                        </thead>
-                        <tbody id="trendsTableBody"></tbody>
-                    </table>
-                </div>
-            </div>
+                    <div class="trend-pair charts">
+                        <section class="card">
+                            <div class="chart-heading">
+                                <h2>每月觸及</h2>
+                                <label class="overlay-option"><input id="showPrevious" type="checkbox">上期虛線</label>
+                                <span data-legend="fpg"><span class="dot dot-fpg"></span>台塑便利家</span>
+                                <span data-legend="ecoco"><span class="dot dot-ecoco"></span>ECOCO</span>
+                            </div>
+                            <div class="plot"><canvas id="reachChart" role="img" aria-label="每月觸及，數字見下方數據明細"></canvas></div>
+                        </section>
+                        <section class="card">
+                            <div class="chart-heading">
+                                <h2>每月互動率</h2>
+
+                                <span data-legend="fpg"><span class="dot dot-fpg"></span>台塑便利家</span>
+                                <span data-legend="ecoco"><span class="dot dot-ecoco"></span>ECOCO</span>
+                            </div>
+                            <div class="plot"><canvas id="engagementChart" role="img" aria-label="每月互動率，數字見下方數據明細"></canvas></div>
+                        </section>
+                    </div>
+                    <p id="partialMonth" class="text-sm text-sub mb-4" hidden>空心標記為本月截至今日的資料，與完整月份比較可能偏低。</p>
+                    <div class="card highlights">
+                        <h2><svg class="icon" aria-hidden="true"><use href="#i-bulb"/></svg><span id="insightTitle">本期重點</span></h2>
+                        <div class="lead-text" id="monthlyHighlights" aria-live="polite"></div>
+                        <button type="button" id="showDetails" class="text-link" aria-controls="trendDetails" aria-expanded="false"><span>查看數據明細</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+                    </div>
+                    <div id="trendDetails" class="card overflow-hidden" hidden>
+                        <div class="insight-pair">
+                            <div><h3>觸及分析</h3><div id="reachInsight" class="lead-text"></div></div>
+                            <div><h3>互動率分析</h3><div id="engagementInsight" class="lead-text"></div></div>
+                        </div>
+                        <div class="px-4 md:px-5 py-4">
+                            <h2 class="font-bold text-[15px] text-ink">數據明細</h2>
+                            <p class="text-xs text-muted mt-1">資料來源：Meta Graph API</p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th rowspan="2" scope="col" class="text-left align-bottom">月份</th>
+                                        <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-fpg"></span>台塑便利家</span></th>
+                                        <th colspan="2" scope="colgroup" class="text-right !pb-0"><span class="inline-flex items-center gap-2"><span class="dot dot-ecoco"></span>ECOCO</span></th>
+                                    </tr>
+                                    <tr class="[&>th]:!pt-1 [&>th]:!font-medium">
+                                        <th scope="col" class="text-right">觸及</th>
+                                        <th scope="col" class="text-right">互動率</th>
+                                        <th scope="col" class="text-right">觸及</th>
+                                        <th scope="col" class="text-right">互動率</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="trendsTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div><!-- /trendData -->
             </div><!-- /trendModePanel -->
 
             <!-- 期間比較 -->
@@ -518,11 +565,11 @@
         </div>
     </main>
 
-    <footer class="w-full py-6 mt-auto text-center text-xs text-muted">© 2026 Social Report Tool</footer>
+    <footer class="w-full py-6 mt-auto text-center text-xs text-muted">© 2026 Social Report</footer>
 
     <script>
-        const BRAND_SUBTITLES = { fpg: '洗劑補充站粉專', ecoco: '智慧回收機粉專' };
-        let currentBrand = 'fpg';
+        const byId = id => document.getElementById(id);
+        let currentBrand = '';
         let currentKpi = null;
         let currentStartDate = null;
         let currentEndDate = null;
@@ -588,7 +635,7 @@
             });
             window.scrollTo(0, 0);
             if (tab === 'reports') loadReports();
-            if (tab === 'trends') initTrendsDashboard();
+            if (tab === 'trends' && byId('modeTrend').getAttribute('aria-pressed') === 'true') initTrendsDashboard();
         }
 
         async function loadBrands() {
@@ -597,8 +644,11 @@
             const genBtn = document.getElementById('generateBtn');
             try {
                 const res = await fetch('/api/brands');
+                if (!res.ok) throw new Error('品牌載入失敗');
                 const data = await res.json();
                 const brands = data.brands || [];
+                byId('connection').textContent = brands.length ? 'Facebook 已設定' : 'Facebook 未設定';
+                byId('connection').classList.toggle('ready', brands.length > 0);
                 container.innerHTML = '';
                 if (brands.length === 0) {
                     empty.classList.remove('hidden');
@@ -609,24 +659,20 @@
                 genBtn.disabled = false;
                 brands.forEach((b, idx) => {
                     const id = 'radio_' + b.key;
-                    const sub = BRAND_SUBTITLES[b.key] || 'Facebook 粉專';
                     const checked = idx === 0 ? 'checked' : '';
-                    container.innerHTML += `
-                        <label onclick="selectBrand('${b.key}')">
+                    container.insertAdjacentHTML('beforeend', `
+                        <label>
                             <input id="${id}" ${checked} class="sr-only" name="brand" type="radio" value="${b.key}"/>
                             <span class="brand-option">
-                                <span>
-                                    <span class="flex items-center gap-2 text-lg font-bold text-ink"><span class="dot dot-${b.key}"></span><span data-brand-name>${escapeHtml(b.name)}</span></span>
-                                    <span class="block text-sm text-muted mt-1">${escapeHtml(sub)}</span>
-                                </span>
+                                <span><span class="dot dot-${b.key}"></span><span data-brand-name>${escapeHtml(b.name)}</span></span>
                                 <span class="mark"></span>
                             </span>
-                        </label>`;
+                        </label>`);
                 });
-                currentBrand = brands[0].key;
-                currentBrandDisplayName = brands[0].name;
-                renderExistingNote();
+                container.addEventListener('change', selectBrand);
+                selectBrand();
             } catch (e) {
+                byId('connection').textContent = '無法確認品牌';
                 empty.textContent = '無法載入品牌列表，請確認伺服器運作正常。';
                 empty.classList.remove('hidden');
                 genBtn.disabled = true;
@@ -689,16 +735,18 @@
             const recent = reportGroups.filter(g => g.files.html)
                 .sort((a, b) => b.files.html.time - a.files.html.time)
                 .slice(0, RECENT_COUNT);
-            all.style.display = reportGroups.length > recent.length ? '' : 'none';
-            all.textContent = `看全部 ${reportGroups.length} 份`;
+            all.style.display = reportGroups.length ? '' : 'none';
+            all.textContent = '查看全部 →';
+            const stamp = new Intl.DateTimeFormat('zh-TW', {
+                timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+            });
             list.innerHTML = recent.map(g => `
-                <a href="${g.files.html.url}" target="_blank" rel="noopener" class="flex items-center gap-4 min-h-[64px] px-4 md:px-5 py-3 hover:bg-raised transition-colors">
-                    <span class="flex-1 min-w-0 md:flex md:items-baseline md:gap-4">
-                        <span class="flex items-center gap-2 text-sm text-sub md:w-28 shrink-0"><span class="dot dot-${g.brandKey}"></span>${escapeHtml(g.brandName)}</span>
-                        <span class="block text-[15px] font-bold text-ink">${DateRanges.label(g.startDate, g.endDate)}</span>
-                    </span>
-                    <span class="hidden sm:block text-xs text-muted">${producedOn(g.files.html.time)}產生</span>
-                    <span class="text-sm font-bold text-accent shrink-0">開啟</span>
+                <a href="${g.files.html.url}" target="_blank" rel="noopener" class="recent-row">
+                    <span class="font-bold"><span class="dot dot-${g.brandKey}"></span>${escapeHtml(g.brandName)}</span>
+                    <span>${DateRanges.label(g.startDate, g.endDate)}</span>
+                    <time>${stamp.format(g.files.html.time)}</time>
+                    <span>開啟報告<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg></span>
                 </a>`).join('') || '<p class="p-5 text-sm text-muted">還沒有報告，產生後會列在這裡。</p>';
             renderExistingNote();
         }
@@ -716,6 +764,7 @@
                 && g.startDate === startInput.value && g.endDate === endInput.value);
             const justDone = document.getElementById('statusContainer').style.display === 'block';
             const btn = document.getElementById('generateBtn');
+            byId('preview').classList.toggle('complete', justDone);
             btn.classList.toggle('btn-primary', !justDone);
             btn.classList.toggle('btn-secondary', justDone);
             document.getElementById('btnText').textContent = existing || justDone ? '重新產生' : '產生報告';
@@ -723,7 +772,7 @@
                 ? '重新產生會取代剛剛的檔案。'
                 : existing
                     ? `<strong class="text-ink">這份報告在 ${producedOn(existing.files.html.time)}產生過</strong>，重新產生會取代舊檔。<a href="${existing.files.html.url}" target="_blank" rel="noopener" class="font-bold text-accent underline underline-offset-2 whitespace-nowrap">先看舊報告</a>`
-                    : '資料直接從 Facebook 抓取。';
+                    : '';
         }
 
         function renderReports() {
@@ -876,72 +925,94 @@
             });
         }
 
-        function selectBrand(brand) {
-            currentBrand = brand;
-            document.querySelectorAll('input[name="brand"]').forEach((el) => {
-                el.checked = el.value === brand;
-            });
-            document.getElementById('statusContainer').style.display = 'none';
-            document.getElementById('errorMsg').style.display = 'none';
-            /* sync display name from selected radio */
-            const sel = document.querySelector('input[name="brand"]:checked');
-            if (sel) {
-                const nameEl = sel.closest('label').querySelector('[data-brand-name]');
-                if (nameEl) currentBrandDisplayName = nameEl.textContent;
-            }
+        function resetResult() {
+            byId('statusContainer').style.display = 'none';
+            byId('errorMsg').style.display = 'none';
             renderExistingNote();
         }
 
-        const startInput = document.getElementById('startDate');
-        const endInput = document.getElementById('endDate');
-        const presetButtons = document.querySelectorAll('[data-preset]');
+        function selectBrand() {
+            const radio = document.querySelector('input[name="brand"]:checked');
+            currentBrand = radio.value;
+            currentBrandDisplayName = radio.closest('label').querySelector('[data-brand-name]').textContent;
+            byId('previewDot').hidden = false;
+            byId('previewDot').className = 'dot dot-' + currentBrand;
+            DashboardUI.updateText(byId('previewBrand'), currentBrandDisplayName);
+            resetResult();
+        }
 
-        /** 依目前日期更新：快選的選取狀態、期間說明、過長提醒 */
+        const startInput = byId('startDate');
+        const endInput = byId('endDate');
+        const presetButtons = document.querySelectorAll('[data-preset]');
+        const sectionInputs = [...document.querySelectorAll('#chapters input')];
+        const modes = { quick: '快速摘要', full: '完整報告', custom: '自訂內容' };
+
         function refreshRange() {
             const start = startInput.value;
             const end = endInput.value;
-            document.getElementById('errorMsg').style.display = 'none';
-            // 換了期間，剛才的結果就不再對應這張表單
-            if (start !== currentStartDate || end !== currentEndDate) document.getElementById('statusContainer').style.display = 'none';
-            renderExistingNote();
-            presetButtons.forEach((btn) => {
-                const r = DateRanges.preset(btn.dataset.preset);
-                btn.setAttribute('aria-pressed', String(r.start === start && r.end === end));
-            });
-
-            const summary = document.getElementById('rangeSummary');
-            const warn = document.getElementById('longRangeWarning');
-            if (!start || !end || start > end) {
-                summary.textContent = start && end ? '開始日期晚於結束日期，請調整。' : '請選擇開始與結束日期。';
-                warn.classList.add('hidden');
-                return;
-            }
-            const days = DateRanges.dayCount(start, end);
-            const compareWith = DateRanges.isWholeMonth(start, end) ? '前一個月' : `前 ${days} 天`;
+            const valid = start && end && start <= end;
+            const date = valid ? DateRanges.describe(start, end) : null;
             const today = DateRanges.preset('thisMonth').end;
-            const compareNote = end > today
-                ? `期間還沒結束，報告會列出${compareWith}的觸及，但不計算增減。`
-                : `報告會附上與${compareWith}的觸及比較${end === today ? '；今天還沒過完，數字會略低' : ''}。`;
-            summary.textContent = `${DateRanges.label(start, end)}，共 ${days} 天。${compareNote}`;
-            warn.classList.toggle('hidden', days <= 92);
+            byId('dateNote').textContent = !valid
+                ? (start && end ? '開始日期晚於結束日期，請調整。' : '請選擇開始與結束日期。')
+                : end > today ? '期間還沒結束，報告會列出前期觸及，但不計算增減。'
+                : end === today ? '今天尚未結束，觸及數字可能偏低。' : '';
+            byId('longRangeWarning').classList.toggle('hidden', !valid || date.days <= 92);
+            byId('previewPeriod').classList.toggle('range', !!date && !date.whole);
+            DashboardUI.updateText(byId('rangeSummary'), [start, end].join(' – ').replaceAll('-', '/'));
+            DashboardUI.updateText(byId('previewPeriod'), date?.label || '選擇期間');
+            DashboardUI.updateText(byId('summaryDays'), valid ? `${date.days} 天` : '—');
+            DashboardUI.updateText(byId('summaryCompare'), date?.basis || '—');
+            if (start !== currentStartDate || end !== currentEndDate) resetResult();
         }
 
         function setPreset(type) {
-            const r = DateRanges.preset(type);
-            startInput.value = r.start;
-            endInput.value = r.end;
+            const custom = type === 'custom';
+            byId('customDates').hidden = !custom;
+            byId('datePreview').hidden = custom;
+            presetButtons.forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.preset === type));
+            if (!custom) {
+                const range = DateRanges.preset(type);
+                startInput.value = range.start;
+                endInput.value = range.end;
+            }
             refreshRange();
+        }
+
+        function toggleChapters(open) {
+            byId('chapters').hidden = !open;
+            byId('showChapters').setAttribute('aria-expanded', open);
+            const count = sectionInputs.filter(input => input.checked).length;
+            byId('showChapters').firstElementChild.textContent = `${open ? '收合' : '查看'} ${count} 個章節`;
+        }
+
+        function setMode(mode) {
+            if (mode !== 'custom') {
+                sectionInputs.forEach(input => {
+                    input.checked = mode === 'full' ? input.defaultChecked : ['kpi', 'topPost'].includes(input.value);
+                });
+            }
+            document.querySelectorAll('[data-mode]').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.mode === mode));
+            byId('planNote').hidden = !byId('chkPlan').checked;
+            toggleChapters(mode === 'custom');
+            const count = sectionInputs.filter(input => input.checked).length;
+            DashboardUI.updateText(byId('summaryMode'), `${modes[mode]} · ${count} 個章節`);
+            resetResult();
         }
 
         presetButtons.forEach(btn => btn.addEventListener('click', () => setPreset(btn.dataset.preset)));
         startInput.addEventListener('change', refreshRange);
         endInput.addEventListener('change', refreshRange);
+        byId('showChapters').addEventListener('click', () => toggleChapters(byId('chapters').hidden));
+        byId('chapters').addEventListener('change', () => setMode('custom'));
+        document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+        setMode('full');
         setPreset('lastMonth');
         loadRecentReports();
 
         const SKELETON = '<span class="skeleton"></span><span class="sr-only">載入中</span>';
 
-        /** 三個關鍵數字；kpi 為 null 時先顯示占位，避免版面跳動 */
+        /** 已取得本期資料時，進度面板也能先顯示關鍵數字。 */
         function renderKpis(containerId, kpi, prev) {
             const card = (value, name, sub = '') => `
                 <div>
@@ -962,26 +1033,27 @@
                 }
                 if (prev.note) reachNote += `<div class="text-muted">${prev.note}</div>`;
             }
-            document.getElementById(containerId).innerHTML = `<div class="stats grid-cols-3">
-                ${card(kpi ? kpi.totalPosts : SKELETON, '貼文篇數')}
-                ${card(kpi ? kpi.totalReach.toLocaleString() : SKELETON, '累計觸及', reachNote)}
-                ${card(kpi ? kpi.avgEngagement.toLocaleString() : SKELETON, '平均互動次數')}
+            document.getElementById(containerId).innerHTML = `<div class="stats">
+                ${card(kpi.totalReach.toLocaleString(), '累計觸及', reachNote)}
+                ${card(Number.isFinite(kpi.overallEngagementRate) ? (kpi.overallEngagementRate * 100).toFixed(2) + '%' : '—', '整體互動率')}
+                ${card(kpi.totalPosts, '貼文篇數')}
+                ${card(kpi.avgEngagement.toLocaleString(), '平均互動次數')}
             </div>`;
         }
 
         /** 產生報告的步驟；detail 回傳目前這一步的說明 */
         const JOB_STEPS = {
             fetch: {
-                name: '抓取貼文', icon: 'download',
+                name: '抓取貼文',
                 detail: p => p.total ? `已抓取 <strong>${p.current}／${p.total} 篇</strong>貼文的觸及` : '正在向 Facebook 取得貼文清單',
             },
             previous: {
-                name: '對照上期', icon: 'compare_arrows',
+                name: '對照上期',
                 detail: p => p.total ? `正在抓上一期，<strong>${p.current}／${p.total} 篇</strong>` : '正在取得上一期的觸及',
             },
-            comments: { name: '分析留言', icon: 'forum', detail: () => '<strong>數字可以先看</strong>，AI 正在讀留言' },
-            insights: { name: '歸納特徵', icon: 'category', detail: () => '<strong>數字可以先看</strong>，AI 正在歸納受歡迎的內容' },
-            files: { name: '輸出檔案', icon: 'description', detail: () => '正在輸出報告與 Excel' },
+            comments: { name: '分析留言', detail: () => '<strong>數字可以先看</strong>，AI 正在讀留言' },
+            insights: { name: '歸納特徵', detail: () => '<strong>數字可以先看</strong>，AI 正在歸納受歡迎的內容' },
+            files: { name: '輸出檔案', detail: () => '正在輸出報告與 Excel' },
         };
         let jobStepKeys = '';
 
@@ -993,23 +1065,26 @@
                 list.innerHTML = p.steps.map((key, i) => `
                     <li class="step">
                         ${i > 0 ? '<span class="step-line"><i></i></span>' : ''}
-                        <span class="step-node"><span class="material-symbols-outlined" aria-hidden="true"></span></span>
+                        <span class="step-node" aria-hidden="true"><span>${i + 1}</span><svg class="icon"><use href="#i-tick"/></svg></span>
                         <span class="step-name">${JOB_STEPS[key].name}</span>
                     </li>`).join('');
             }
             const now = p.steps.indexOf(p.step);
             const within = p.total ? p.current / p.total : 0;
+            const fraction = Math.min(1, (now + within) / p.steps.length);
+            byId('jobPercent').textContent = Math.round(fraction * 100) + '%';
+            byId('jobBar').style.transform = `scaleX(${Math.max(.02, fraction)})`;
             [...list.children].forEach((li, i) => {
                 const state = i < now ? 'done' : i === now ? 'active' : 'todo';
                 li.dataset.state = state;
                 if (state === 'active') li.setAttribute('aria-current', 'step');
                 else li.removeAttribute('aria-current');
-                li.querySelector('.material-symbols-outlined').textContent = state === 'done' ? 'check' : JOB_STEPS[p.steps[i]].icon;
                 const line = li.querySelector('.step-line > i');
                 if (line) line.style.transform = `scaleX(${i <= now ? 1 : i === now + 1 ? within : 0})`;
             });
             document.getElementById('jobDetail').innerHTML = p.note ? escapeHtml(p.note) : JOB_STEPS[p.step].detail(p);
-            renderKpis('jobKpis', p.kpi || null, p.prevPeriod);
+            if (p.kpi) renderKpis('jobKpis', p.kpi, p.prevPeriod);
+            else byId('jobKpis').replaceChildren();
 
             // 只在換步驟時播報，避免螢幕閱讀器每篇貼文都唸一次
             const status = document.getElementById('jobStatus');
@@ -1031,10 +1106,12 @@
             if (!startDate || !endDate) return showFormError('請選擇開始與結束日期。');
             if (startDate > endDate) return showFormError('開始日期晚於結束日期，請調整。');
 
+            if (!sectionInputs.some(input => input.checked)) return showFormError('請至少選擇一個報告章節。');
             generateInFlight = true;
+            byId('preview').classList.remove('complete');
+            byId('preview').classList.add('busy');
             const btn = document.getElementById('generateBtn');
             const btnText = document.getElementById('btnText');
-            const loader = document.getElementById('loader');
             const errorMsg = document.getElementById('errorMsg');
             const errorMsgText = document.getElementById('errorMsgText');
             const statusContainer = document.getElementById('statusContainer');
@@ -1049,26 +1126,18 @@
             showElapsed();
             if (jobElapsedTimer) clearInterval(jobElapsedTimer);
             jobElapsedTimer = setInterval(showElapsed, 1000);
-            renderJobProgress({ steps: Object.keys(JOB_STEPS), step: 'fetch' });
+            // 第一筆串流回應才知道這次有沒有 AI 步驟。
+            renderJobProgress({ steps: ['fetch', 'previous', 'files'], step: 'fetch' });
             progressPanel.style.display = 'block';
-            progressPanel.scrollIntoView({ block: 'center' });
+            progressPanel.scrollIntoView({ block: 'nearest' });
 
             btn.disabled = true;
             formFields.inert = true;
             btnText.textContent = '產生中…';
-            loader.style.display = '';
             errorMsg.style.display = 'none';
             statusContainer.style.display = 'none';
 
-            const selectedSections = {
-                kpi: document.getElementById('chkKpi').checked,
-                topPost: document.getElementById('chkTopPost').checked,
-                content: document.getElementById('chkContent').checked,
-                posts: document.getElementById('chkPosts').checked,
-                insights: document.getElementById('chkInsights').checked,
-                comments: document.getElementById('chkComments').checked,
-                plan: document.getElementById('chkPlan').checked
-            };
+            const selectedSections = Object.fromEntries(sectionInputs.map(input => [input.value, input.checked]));
 
             try {
                 const data = await fetchWithProgress('/api/generate', {
@@ -1102,7 +1171,7 @@
                     }
 
                     document.getElementById('successMeta').textContent =
-                        currentBrandDisplayName + ' · ' + DateRanges.label(startDate, endDate);
+                        byId('summaryMode').textContent;
                     document.getElementById('fileError').textContent = '';
                     statusContainer.style.display = 'block';
                     loadRecentReports();
@@ -1120,7 +1189,7 @@
                 formFields.inert = false;
                 generateInFlight = false;
                 btn.disabled = false;
-                loader.style.display = 'none';
+                byId('preview').classList.remove('busy');
                 renderExistingNote();
                 [statusContainer, errorMsg].find(el => el.style.display === 'block')?.scrollIntoView({ block: 'nearest' });
             }
@@ -1226,41 +1295,57 @@
             Object.entries({ all: 'filterAll', fpg: 'filterFpg', ecoco: 'filterEcoco' }).forEach(([key, id]) => {
                 document.getElementById(id).setAttribute('aria-pressed', String(key === p));
             });
-            const showFpg   = p !== 'ecoco';
-            const showEcoco = p !== 'fpg';
-            document.getElementById('kpiCardFpg').style.display   = showFpg   ? '' : 'none';
-            document.getElementById('kpiCardEcoco').style.display = showEcoco ? '' : 'none';
-            if (trend.months.length > 0) buildCharts();
-            renderTrendsTable();
+            if (trend.months.length) renderTrends();
         }
+
+        byId('showDetails').addEventListener('click', () => {
+            const button = byId('showDetails');
+            const panel = byId('trendDetails');
+            panel.hidden = !panel.hidden;
+            button.setAttribute('aria-expanded', !panel.hidden);
+            button.firstElementChild.textContent = panel.hidden ? '查看數據明細' : '收合數據明細';
+        });
+        byId('showPrevious').addEventListener('change', buildCharts);
 
         function renderTrendsTable() {
             const cells = (key, i) => {
-                const configured = trend.brands[key]?.configured;
                 const pt = currPoints(key)[i];
-                const dim = trendFilter !== 'all' && trendFilter !== key ? 'opacity:0.25;' : '';
-                const span = (html) => `<td colspan="2" class="text-right" style="${dim}">${html}</td>`;
-                if (!configured) return span('<span class="text-muted">未設定</span>');
+                if (!isBrandShown(key)) return '';
+                const span = (html) => `<td colspan="2" class="text-right">${html}</td>`;
                 if (pt.status === 'pending') return span('<span class="text-muted">抓取中…</span>');
                 if (pt.status === 'error') {
                     return span(`<span class="text-red-700">抓取失敗</span> <button type="button" class="retry-btn" data-retry-brand="${key}" data-retry-month="${i}">重試</button>`);
                 }
                 const mark = pt.status === 'partial'
                     ? '<span class="block text-xs text-amber-800">部分貼文缺觸及，可能偏低</span>' : '';
-                return `<td class="text-right" style="${dim}">${tFmt(pt.reach)}${mark}</td>
-                    <td class="text-right" style="${dim}">${tPct(pt.engagement)}</td>`;
+                return `<td class="text-right">${tFmt(pt.reach)}${mark}</td>
+                    <td class="text-right">${tPct(pt.engagement)}</td>`;
             };
+            const [brands, metrics] = byId('trendDetails').querySelector('thead').rows;
+            Object.keys(TREND_BRANDS).forEach((key, i) => {
+                const hidden = !isBrandShown(key);
+                brands.cells[i + 1].hidden = hidden;
+                metrics.cells[i * 2].hidden = hidden;
+                metrics.cells[i * 2 + 1].hidden = hidden;
+            });
             document.getElementById('trendsTableBody').innerHTML = trendMonths().map((m, i) => `
                 <tr>
-                    <td class="font-bold text-ink whitespace-nowrap">${m.label}${m.inProgress ? '<span class="flex items-center gap-2 text-xs font-normal text-muted"><span class="dot dot-open"></span>還沒過完</span>' : ''}</td>
+                    <td class="font-bold text-ink whitespace-nowrap">${m.label}${m.inProgress ? '<span class="flex items-center gap-2 text-xs font-normal text-muted"><span class="dot dot-open"></span>本月至今</span>' : ''}</td>
                     ${cells('fpg', i)}${cells('ecoco', i)}
                 </tr>`).join('');
         }
 
         /** note 可以是說明文字，或 deltaHtml 的結果 */
         function setTrendKpi(id, value, note) {
-            document.getElementById(id).innerHTML = value;
-            document.getElementById(id + 'Delta').innerHTML = note;
+            const element = byId(id);
+            if (typeof value === 'number') {
+                DashboardUI.countTo(element, value, id.endsWith('Reach') ? n => tFmt(Math.round(n)) : tPct);
+            } else {
+                DashboardUI.stopCount(element);
+                element.innerHTML = value;
+                DashboardUI.sparkline(byId(id + 'Spark'), [], '');
+            }
+            byId(id + 'Delta').innerHTML = note;
         }
 
         function populateKPIs() {
@@ -1287,29 +1372,33 @@
                 else if (!prev.every(hasValue)) note = '上一期資料不完整';
                 else if ([...curr, ...prev].some(pt => pt.status === 'partial')) note = '部分觸及缺漏，暫不比較';
 
-                setTrendKpi(reachId, tFmt(reach), note || deltaHtml(change.percent(reach, tSum(prev.map(pt => pt.reach))), '上一期'));
-                setTrendKpi(engId, tPct(eng), note || deltaHtml(change.points(eng, parseFloat(tAvg(prev.map(pt => pt.engagement)))), '上一期'));
+                const spark = (id, metric) => DashboardUI.sparkline(byId(id + 'Spark'),
+                    curr.map(pt => hasValue(pt) ? pt[metric] : null), TREND_LOOK[key].color);
+                spark(reachId, 'reach');
+                spark(engId, 'engagement');
+                setTrendKpi(reachId, reach, note || deltaHtml(change.percent(reach, tSum(prev.map(pt => pt.reach))), '上一期'));
+                setTrendKpi(engId, eng, note || deltaHtml(change.points(eng, parseFloat(tAvg(prev.map(pt => pt.engagement)))), '上一期'));
             });
         }
 
         const TREND_LOOK = {
-            fpg:   { name: '台塑便利家', color: '#0057B7', faded: 'rgba(0,87,183,0.45)' },
-            ecoco: { name: 'ECOCO',      color: '#FF5000', faded: 'rgba(255,80,0,0.5)' },
+            fpg:   { name: '台塑便利家', color: '#065EC5', faded: 'rgba(0,87,183,0.45)' },
+            ecoco: { name: 'ECOCO',      color: '#F25914', faded: 'rgba(255,80,0,0.5)' },
         };
-        const isBrandShown = (key) => trendFilter === 'all' || trendFilter === key;
+        const isBrandShown = key => trend.brands[key]?.configured && (trendFilter === 'all' || trendFilter === key);
 
-        /** 圖表上方的一句話結論，每個顯示中的品牌一行；回傳各品牌結論所指的月份 */
+        /** 圖表下方的一句話結論，每個顯示中的品牌一行；回傳各品牌的結論與月份 */
         function renderInsight(elId, metric) {
-            const months = {};
+            const insights = {};
             document.getElementById(elId).innerHTML = Object.keys(TREND_LOOK)
-                .filter(key => isBrandShown(key) && trend.brands[key]?.configured)
+                .filter(isBrandShown)
                 .map((key) => {
                     const r = TrendInsights.describe(trend.months, trend.brands[key].points, trend.count, metric);
-                    months[key] = r.index === null ? null : r.index - trend.count;
+                    insights[key] = r;
                     const text = r.state === 'pending' ? '資料抓取中…' : `${r.lead}${r.key ? `<strong>${r.key}</strong>` : ''}${r.tail}`;
-                    return `<p class="flex gap-2"><span class="dot dot-${key} mt-2"></span><span><span class="sr-only">${TREND_LOOK[key].name}：</span>${text}</span></p>`;
+                    return `<p class="flex gap-2"><span class="dot dot-${key} mt-2"></span><span><span class="font-medium">${TREND_LOOK[key].name}：</span>${text}</span></p>`;
                 }).join('');
-            return months;
+            return insights;
         }
 
         /** 滑過時的垂直對準線 */
@@ -1320,7 +1409,16 @@
                 if (!active.length) return;
                 const { ctx, chartArea } = chart;
                 ctx.save();
-                ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+                if (chart.config.type === 'bar') {
+                    const { x } = chart.scales;
+                    const width = chartArea.width / chart.data.labels.length;
+                    ctx.fillStyle = '#eef1ff';
+                    ctx.fillRect(x.getPixelForValue(active[0].index) - width / 2, chartArea.top, width, chartArea.height);
+                    ctx.restore();
+                    return;
+                }
+                ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+                ctx.setLineDash([4, 4]);
                 ctx.lineWidth = 1;
                 ctx.beginPath();
                 ctx.moveTo(active[0].element.x, chartArea.top);
@@ -1341,8 +1439,15 @@
             });
             const keys = Object.keys(TREND_LOOK);
             document.querySelectorAll('[data-legend]').forEach((el) => { el.style.display = isBrandShown(el.dataset.legend) ? '' : 'none'; });
-            const focus = renderInsight('reachInsight', 'reach');
+            const reach = renderInsight('reachInsight', 'reach');
             renderInsight('engagementInsight', 'engagement');
+            const latest = trend.months.findLastIndex(month => !month.inProgress);
+            byId('insightTitle').textContent = latest >= 0 ? Number(trend.months[latest].label.slice(5)) + ' 月重點' : '本期重點';
+            const highlights = keys.filter(isBrandShown).map(key => {
+                const summary = reach[key];
+                return TREND_LOOK[key].name + ' ' + (summary.state === 'pending' ? '載入中…' : summary.lead + summary.key + summary.tail);
+            });
+            DashboardUI.updateText(byId('monthlyHighlights'), highlights.join(' '));
 
             const reachData = [
                 // 本期實線：進行中的月份用空心點，結論所指的月份放大
@@ -1351,16 +1456,16 @@
                     return {
                         label: name, brandKey: key, hidden: !isBrandShown(key),
                         data: values(currPoints(key), 'reach'),
-                        borderColor: color, borderWidth: 2, pointBorderColor: color, pointBorderWidth: 2,
+                        borderColor: color, borderWidth: 2.8, pointBorderColor: color, pointBorderWidth: 2,
                         pointBackgroundColor: shown.map(m => (m.inProgress ? '#fff' : color)),
-                        pointRadius: shown.map((_, i) => (i === focus[key] ? 6 : 4)), pointHoverRadius: 7,
+                        pointRadius: shown.map((_, i) => (i + trend.count === reach[key]?.index ? 6 : 4)), pointHoverRadius: 7,
                     };
                 }),
                 // 上一期虛線：對齊到同一個位置，例如 6 個月前
                 ...keys.map((key) => {
                     const { name, faded } = TREND_LOOK[key];
                     return {
-                        label: name, brandKey: key, isPrevious: true, hidden: !isBrandShown(key),
+                        label: name, brandKey: key, isPrevious: true, hidden: !isBrandShown(key) || !byId('showPrevious').checked,
                         data: values(prevPoints(key), 'reach'),
                         borderColor: faded, borderWidth: 2, borderDash: [5, 4],
                         pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: faded, pointBorderColor: faded,
@@ -1381,28 +1486,39 @@
         }
 
         function drawTrendChart(chart, canvasId, type, labels, datasets, formatValue, formatTick) {
+            const populated = datasets.some(dataset => !dataset.hidden && dataset.data.some(Number.isFinite));
+            const firstDraw = populated && !chart?.hasPoints;
+            const reduce = DashboardUI.reduced.matches;
             if (chart) {
                 chart.data.labels = labels;
                 // 沿用既有的 dataset 物件，更新時才會平順過渡
                 datasets.forEach((d, i) => Object.assign(chart.data.datasets[i], d));
                 chart.data.datasets.forEach((d, i) => chart.setDatasetVisibility(i, !d.hidden));
-                chart.update();
+                chart.hasPoints = populated;
+                if (firstDraw && !reduce) chart.revealStart = performance.now();
+                chart.update(reduce ? 'none' : undefined);
                 return chart;
             }
-            return new Chart(document.getElementById(canvasId).getContext('2d'), {
+            const instance = new Chart(document.getElementById(canvasId).getContext('2d'), {
                 type,
                 data: { labels, datasets },
-                plugins: type === 'line' ? [crosshairPlugin] : [],
+                plugins: [crosshairPlugin, DashboardUI.plotMotion],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 300 },
+                    layout: { padding: { top: 18, right: 10 } },
+                    animation: reduce ? false : {
+                        duration: type === 'line' ? 1000 : 650,
+                        easing: 'easeOutCubic',
+                        delay: ctx => type === 'bar' && ctx.type === 'data' && ctx.mode === 'default' ? ctx.dataIndex * 45 : 0,
+                    },
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: '#171717', padding: 10, caretPadding: 12,
-                            boxWidth: 14, boxHeight: type === 'line' ? 2 : 10,
+                            backgroundColor: '#152237', padding: 14, caretPadding: 14, cornerRadius: 10,
+                            usePointStyle: true, boxWidth: 9, boxHeight: 9, bodySpacing: 8, titleMarginBottom: 10,
+                            bodyFont: { size: 14 }, titleFont: { size: 14 },
                             callbacks: {
                                 labelColor: (c) => {
                                     const color = TREND_LOOK[c.dataset.brandKey].color;
@@ -1417,19 +1533,29 @@
                         },
                     },
                     scales: {
-                        x: { grid: { display: false }, ticks: { font: { size: 12 }, maxRotation: 0 } },
+                        x: { offset: type === 'bar', grid: { display: false }, ticks: { font: { size: 12 }, maxRotation: 0 } },
                         // 從 0 開始，圖上的落差才會和結論裡的百分比一致
                         y: { beginAtZero: true, border: { display: false }, grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 12 }, maxTicksLimit: 6, callback: formatTick } },
                     },
                 },
             });
+            instance.hasPoints = populated;
+            if (firstDraw && !reduce) instance.revealStart = performance.now();
+            return instance;
         }
 
         function renderTrends() {
+            const visible = Object.keys(TREND_BRANDS).some(isBrandShown);
+            byId('trendData').hidden = !visible;
+            byId('trendEmpty').hidden = visible;
+            Object.entries(TREND_BRANDS).forEach(([key, id]) => {
+                byId('kpiCard' + id).hidden = !isBrandShown(key);
+            });
+            renderTrendError();
+            if (!visible) return;
             populateKPIs();
             buildCharts();
             renderTrendsTable();
-            renderTrendError();
         }
 
         function renderTrendError() {
@@ -1447,9 +1573,11 @@
             if (!inTrendMode || trend.months.length === 0) return;
             const shown = trendMonths();
             const last = shown[shown.length - 1];
-            document.getElementById('trendDateRange').textContent =
-                `資料區間：${shown[0].label} — ${last.label}` +
-                (last.inProgress ? `（${Number(last.label.slice(5))} 月只到今日，與上一期比較會偏低）` : '');
+            byId('trendDateRange').textContent = `${shown[0].label} – ${last.label}`;
+            byId('partialMonth').hidden = !last.inProgress;
+            document.querySelectorAll('[data-basis]').forEach(el => {
+                el.textContent = `與前 ${trend.count} 個月相比`;
+            });
         }
 
         async function initTrendsDashboard(count = null) {
@@ -1458,11 +1586,21 @@
             const run = ++trendRun;
             trendsLoading = true;
             const isNewRange = count !== null && count !== trend.count;
-            if (count !== null) trend.count = count;
+            if (isNewRange) {
+                trend = { count, brands: {}, months: [] };
+                byId('trendDateRange').textContent = '';
+                reachChartInst?.destroy();
+                engChartInst?.destroy();
+                reachChartInst = engChartInst = null;
+            }
             document.getElementById('trendError').style.display = 'none';
 
             if (isNewRange || trend.months.length === 0) {
-                document.getElementById('trendProgress').style.display = 'none';
+                byId('trendEmpty').hidden = true;
+                byId('trendData').hidden = true;
+                byId('trendProgress').style.display = '';
+                byId('trendProgressText').textContent = '載入趨勢資料…';
+                byId('trendProgressBar').style.transform = 'scaleX(.02)';
                 Object.values(TREND_BRANDS).forEach((name) => {
                     setTrendKpi(`kpi${name}Reach`, SKELETON, '');
                     setTrendKpi(`kpi${name}Eng`, SKELETON, '');
@@ -1481,6 +1619,10 @@
             } catch (err) {
                 if (run !== trendRun) return;
                 trendsLoading = false;
+                trend = { count: trend.count, brands: {}, months: [] };
+                byId('trendData').hidden = true;
+                byId('trendEmpty').hidden = true;
+                byId('trendDateRange').textContent = '';
                 document.getElementById('trendProgress').style.display = 'none';
                 Object.values(TREND_BRANDS).forEach((name) => {
                     setTrendKpi(`kpi${name}Reach`, '—', '無法載入');
@@ -1510,6 +1652,7 @@
             showProgress();
             renderTrends();
 
+            if (!total) return;
             await Promise.all(queues.map(async ({ key, indexes }) => {
                 const points = trend.brands[key].points;
                 for (let n = 0; n < indexes.length; n++) {
@@ -1572,6 +1715,7 @@
             document.getElementById('modeCompare').setAttribute('aria-pressed', String(mode === 'compare'));
             document.getElementById('trendModePanel').style.display = mode === 'trend' ? '' : 'none';
             document.getElementById('compareModePanel').style.display = mode === 'compare' ? '' : 'none';
+            byId('trendSubtitle').hidden = mode === 'trend';
             if (mode === 'trend') {
                 document.getElementById('trendTitle').textContent = '趨勢總覽';
                 document.getElementById('trendSubtitle').textContent = '台塑便利家與 ECOCO 社群的每月表現';
@@ -1611,7 +1755,7 @@
         cmpPresetButtons.forEach(btn => btn.addEventListener('click', () => setCmpQuick(btn.dataset.cmpPreset)));
         cmpDateInputs.forEach(el => el.addEventListener('change', refreshCmpPresets));
 
-        const CMP_LOOK = { A: { color: '#78716c' }, B: { color: '#060E9F' } };
+        const CMP_LOOK = { A: { color: '#78716c' }, B: { color: '#1629C5' } };
 
         function renderCmpKpis(a, b) {
             const { canCompareReach } = CompareSummary.describe(a, b);
@@ -1661,7 +1805,7 @@
                             return {
                                 label: `期間 ${name}`, weeks,
                                 data: labels.map((_, i) => weeks[i]?.[metric] ?? null),
-                                borderColor: color, borderWidth: 2, pointBorderColor: color, pointBorderWidth: 2,
+                                borderColor: color, borderWidth: 2.8, pointBorderColor: color, pointBorderWidth: 2,
                                 pointBackgroundColor: weeks.map(w => (w.isPartial ? '#fff' : color)),
                                 pointRadius: 4, pointHoverRadius: 6,
                             };
@@ -1671,12 +1815,12 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 300 },
+                        animation: DashboardUI.reduced.matches ? false : { duration: 300 },
                         interaction: { mode: 'index', intersect: false },
                         plugins: {
                             legend: { display: false },
                             tooltip: {
-                                backgroundColor: '#171717', padding: 10, caretPadding: 12, boxWidth: 14, boxHeight: 2,
+                                backgroundColor: '#111925', padding: 10, caretPadding: 12, boxWidth: 14, boxHeight: 2,
                                 callbacks: {
                                     title: items => `第 ${items[0].dataIndex + 1} 週`,
                                     labelColor: c => ({ backgroundColor: c.dataset.borderColor, borderColor: c.dataset.borderColor }),
