@@ -28,7 +28,7 @@ test('產報前的 Gemini 設定與實際分析步驟一致，前端及網址不
   const key = 'private-test-value';
   const post = t.mock.method(axios, 'post', async () => {
     const text = JSON.stringify({ categories: [{ category: '使用方式', percentage: 100 }],
-      insights: [{ title: '提供步驟' }] });
+      insights: [{ label: '教學', title: '提供步驟', actionTips: ['說明步驟'], samplePostNumbers: [1], isNew: false }] });
     return { data: { candidates: [{ content: { parts: [{ text }] } }] } };
   });
   const server = require('../server').listen(0, '127.0.0.1');
@@ -74,7 +74,9 @@ test('產報前的 Gemini 設定與實際分析步驟一致，前端及網址不
     assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
     const isComment = body.contents[0].parts[0].text.includes('請問如何使用1');
     assert.ok(options.timeout > 0 && options.timeout <= (isComment ? 135000 : 90000));
-    assert.equal(Boolean(body.generationConfig.responseSchema), isComment);
+    const schema = body.generationConfig.responseSchema;
+    assert.deepEqual(schema.required, isComment ? ['categories', 'summary'] : ['insights']);
+    if (!isComment) assert.equal(schema.properties.insights.items.properties.samplePostNumbers.items.type, 'INTEGER');
     assert.equal(body.tools, undefined);
     assert.equal(options.headers['x-goog-api-key'], key);
   }

@@ -49,6 +49,7 @@
 
         /* 共用元件 */
         .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+        .btn[hidden] { display: none; }
         .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; font-size: 14px; font-weight: 700; transition: background-color .15s var(--ease), border-color .15s var(--ease), transform .15s var(--ease); }
         .btn:active { transform: scale(0.98); }
         .btn:disabled { opacity: 0.5; pointer-events: none; }
@@ -291,6 +292,7 @@
                         <div id="resultKpis" class="mb-4"></div>
                         <ul id="aiGaps" class="text-sm text-amber-800 leading-relaxed mb-4" style="display:none;"></ul>
                         <button type="button" id="retryComments" class="btn btn-secondary w-full mb-3" hidden>只重試留言分析</button>
+                        <button type="button" id="retryInsights" class="btn btn-secondary w-full mb-3" hidden>只重試內容洞察</button>
                         <div class="result-links">
                             <a href="#" id="linkHtml" target="_blank" class="btn btn-primary">開啟報告<svg class="icon" aria-hidden="true"><use href="#i-open"/></svg></a>
                             <a href="#" id="linkExcel" download class="btn btn-secondary"><span class="material-symbols-outlined" aria-hidden="true">download</span>下載 Excel</a>
@@ -1111,9 +1113,15 @@
         }
 
         byId('generateBtn').addEventListener('click', () => generateReport());
-        byId('retryComments').addEventListener('click', () => generateReport(byId('retryComments').dataset.version));
+        const retries = [
+            { button: byId('retryComments'), field: 'retryCommentsFor', step: 'comments', subject: '留言' },
+            { button: byId('retryInsights'), field: 'retryInsightsFor', step: 'insights', subject: '貼文' },
+        ];
+        for (const retry of retries) {
+            retry.button.addEventListener('click', () => generateReport(retry));
+        }
 
-        async function generateReport(retryCommentsFor) {
+        async function generateReport(retry) {
             if (generateInFlight) return;
             const startDate = document.getElementById('startDate').value;
             const endDate = document.getElementById('endDate').value;
@@ -1141,8 +1149,8 @@
             if (jobElapsedTimer) clearInterval(jobElapsedTimer);
             jobElapsedTimer = setInterval(showElapsed, 1000);
             // 第一筆串流回應才知道這次有沒有 AI 步驟。
-            renderJobProgress(retryCommentsFor
-                ? { steps: ['comments', 'files'], step: 'comments', note: '正在重新分析原報告的留言，保留其他章節' }
+            renderJobProgress(retry
+                ? { steps: [retry.step, 'files'], step: retry.step, note: `正在重新分析原報告的${retry.subject}，保留其他章節` }
                 : { steps: ['fetch', 'previous', 'files'], step: 'fetch' });
             progressPanel.style.display = 'block';
             progressPanel.scrollIntoView({ block: 'nearest' });
@@ -1153,13 +1161,15 @@
             errorMsg.style.display = 'none';
             statusContainer.style.display = 'none';
 
-            const selectedSections = Object.fromEntries(sectionInputs.map(input => [input.value, input.checked]));
+            const options = retry
+                ? { [retry.field]: retry.button.dataset.version }
+                : { selectedSections: Object.fromEntries(sectionInputs.map(input => [input.value, input.checked])) };
 
             try {
                 const data = await fetchWithProgress('/api/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ startDate, endDate, brand: currentBrand, selectedSections, retryCommentsFor }),
+                    body: JSON.stringify({ startDate, endDate, brand: currentBrand, ...options }),
                 }, renderJobProgress, '連線在完成前中斷。請先到「歷史報告」確認這份報告是否已產生，再決定要不要重試。');
                 if (data.success) {
                     currentKpi = data.kpi;
@@ -1172,8 +1182,10 @@
                     aiGaps.innerHTML = (data.aiGaps || []).map(text => `<li>${escapeHtml(text)}</li>`).join('');
                     aiGaps.style.display = data.aiGaps?.length ? 'block' : 'none';
 
-                    byId('retryComments').hidden = !data.retryCommentsFor;
-                    byId('retryComments').dataset.version = data.retryCommentsFor || '';
+                    for (const { button, field } of retries) {
+                        button.hidden = !data[field];
+                        button.dataset.version = data[field] || '';
+                    }
                     lastReportUrl = data.reportUrl;
                     lastExcelUrl = data.excelUrl || '';
                     document.getElementById('linkHtml').href = data.reportUrl;
@@ -1204,9 +1216,8 @@
                 clearInterval(jobElapsedTimer);
                 jobElapsedTimer = null;
                 progressPanel.style.display = 'none';
-                if (retryCommentsFor && errorMsg.style.display === 'block') {
+                if (retry && errorMsg.style.display === 'block') {
                     statusContainer.style.display = 'block';
-                    byId('aiGaps').style.display = 'none';
                 }
                 formFields.inert = false;
                 generateInFlight = false;
