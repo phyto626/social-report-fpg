@@ -173,7 +173,7 @@ async function analyzeInsights(posts, brandName, brandKey, options = {}) {
 
   console.log(`[InsightAnalyzer] 正在呼叫 Gemini 分析內容特徵（高表現 ${highPosts.length} 篇 / 低表現 ${lowPosts.length} 篇）...`);
 
-  const result = await generateJson(prompt, geminiApiKey);
+  const result = await generateJson(prompt, geminiApiKey, options.onFailure);
 
   if (!Array.isArray(result?.insights) || !result.insights.length ||
       !result.insights.every(item => typeof item?.title === 'string' &&

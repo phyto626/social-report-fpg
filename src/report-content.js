@@ -287,7 +287,7 @@ function buildReportContent(analysis, selected = analysis.sections) {
 }
 
 /** AI 沒有結果時，告訴產報的人原因；這些說明只出現在工具畫面，不寫進報告 */
-function describeAiGaps(analysis, hasApiKey) {
+function describeAiGaps(analysis, hasApiKey, errors = {}) {
   const { comments, insights } = normalizeSections(analysis.sections);
   if (!comments && !insights) return [];
   if (!hasApiKey) {
@@ -296,8 +296,8 @@ function describeAiGaps(analysis, hasApiKey) {
   }
   const gaps = [];
   if (comments && analysis.commentInsights?.source === 'insufficient') gaps.push('有效留言不到 3 則，沒有做留言分類。');
-  else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push('AI 留言分析失敗，報告只列留言總數。可以稍後重新產生。');
-  if (insights && !analysis.aiInsights && analysis.posts.length >= 3) gaps.push('AI 內容特徵分析失敗，報告改列貼文比較。可以稍後重新產生。');
+  else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push(`AI 留言分析失敗，報告只列留言總數。${errors.comments || 'Gemini 未提供有效的留言分類'}。`);
+  if (insights && !analysis.aiInsights && analysis.posts.length >= 3) gaps.push(`AI 內容特徵分析失敗，報告改列貼文比較。${errors.insights || 'Gemini 未提供有效的內容特徵'}。`);
   return gaps;
 }
 

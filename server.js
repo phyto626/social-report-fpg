@@ -210,20 +210,25 @@ app.post('/api/generate', async (req, res) => {
     );
     ready.prevPeriod = comparePreviousReach(analysisResult);
 
+    const aiErrors = {};
+    const aiOptions = (section) => ({
+      geminiApiKey,
+      onFailure: reason => { aiErrors[section] = reason; },
+    });
     analysisResult.commentInsights = null;
     analysisResult.aiInsights = null;
     if (steps.includes('comments')) {
       console.log('[Web API] 正在進行 AI 留言分析...');
       reportStep('comments');
       analysisResult.commentInsights = await analyzeComments(
-        analysisResult.posts, brandConfig.name, { geminiApiKey }
+        analysisResult.posts, brandConfig.name, aiOptions('comments')
       );
     }
     if (steps.includes('insights')) {
       console.log('[Web API] 正在進行 AI 內容特徵分析...');
       reportStep('insights');
       analysisResult.aiInsights = await analyzeInsights(
-        analysisResult.posts, brandConfig.name, brandKey, { geminiApiKey }
+        analysisResult.posts, brandConfig.name, brandKey, aiOptions('insights')
       );
     }
 
@@ -247,7 +252,7 @@ app.post('/api/generate', async (req, res) => {
       kpi: analysisResult.kpi,
       prevPeriod: ready.prevPeriod,
       brandName: brandConfig.name,
-      aiGaps: describeAiGaps(analysisResult, Boolean(geminiApiKey)),
+      aiGaps: describeAiGaps(analysisResult, Boolean(geminiApiKey), aiErrors),
     });
   } catch (err) {
     console.error('[Web API] 發生錯誤:', err);
