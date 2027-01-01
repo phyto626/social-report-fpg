@@ -71,6 +71,8 @@ test('產報前的 Gemini 設定與實際分析步驟一致，前端及網址不
   for (const { arguments: [url, body, options] } of post.mock.calls) {
     assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent');
     assert.equal(body.generationConfig.responseMimeType, 'application/json');
+    assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
+    assert.ok(options.timeout > 0 && options.timeout <= 90000);
     assert.equal(body.tools, undefined);
     assert.equal(options.headers['x-goog-api-key'], key);
   }
@@ -97,7 +99,7 @@ test('產報前的 Gemini 設定與實際分析步驟一致，前端及網址不
   });
   const denied = await generate();
   assert.equal(denied.gaps.length, 2);
-  for (const gap of denied.gaps) assert.match(gap, /分析失敗/);
+  for (const gap of denied.gaps) assert.match(gap, /分析失敗.*權限不足.*403/);
   assert.ok(errors.mock.callCount() >= 2);
   for (const call of errors.mock.calls) assert.ok(!JSON.stringify(call.arguments).includes(key));
 });
@@ -110,4 +112,26 @@ test('Helium 忽略思考摘要，合併分段 JSON，沒有有效答案時回�
   assert.deepEqual(await generateJson('測試', 'demo'), { answer: 42 });
   parts.pop();
   assert.equal(await generateJson('測試', 'demo'), null);
+});
+
+test('Helium 區分金鑰、模型、時間與長度限制，錯誤提示不含原始資料', async t => {
+  const { generateJson } = require('../src/gemini-client');
+  t.mock.method(console, 'error', () => {});
+  const post = t.mock.method(axios, 'post');
+  for (const [error, expected] of [
+    [{ response: { status: 400, data: { error: { details: [{ reason: 'API_KEY_INVALID' }] } } } }, /金鑰無效/],
+    [{ response: { status: 404 } }, /找不到 Gemini Helium/],
+    [{ code: 'ECONNABORTED' }, /逾時/],
+    [null, /輸出長度/],
+  ]) {
+    post.mock.mockImplementation(async () => {
+      if (error) throw Object.assign(new Error('secret'), error);
+      return { data: { candidates: [{ finishReason: 'MAX_TOKENS' }] } };
+    });
+    const reasons = [];
+    assert.equal(await generateJson('secret', 'secret', reason => reasons.push(reason)), null);
+    assert.equal(reasons.length, 1);
+    assert.match(reasons[0], expected);
+    assert.doesNotMatch(reasons[0], /secret/);
+  }
 });

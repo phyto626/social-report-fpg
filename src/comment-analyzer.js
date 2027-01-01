@@ -69,7 +69,7 @@ function filterComments(comments, brandUsernames = []) {
  * @param {string} geminiApiKey — API key
  * @returns {Promise<object>} AI 結構化分析結果
  */
-function callGeminiAnalysis(validComments, brandName, geminiApiKey) {
+function callGeminiAnalysis(validComments, brandName, geminiApiKey, onFailure) {
   // 準備留言文字（最多取前 200 則避免 token 過長）
   const sampleComments = validComments.slice(0, 200);
   const commentBlock = sampleComments.map((c, i) => `${i + 1}. ${c}`).join('\n');
@@ -100,7 +100,7 @@ function callGeminiAnalysis(validComments, brandName, geminiApiKey) {
 以下為留言：
 ${commentBlock}`;
 
-  return generateJson(prompt, geminiApiKey);
+  return generateJson(prompt, geminiApiKey, onFailure);
 }
 
 // ───── 主流程 ─────
@@ -154,7 +154,7 @@ async function analyzeComments(posts, brandName, options = {}) {
 
   // 3. 呼叫 Gemini
   console.log(`[CommentAnalyzer] 正在呼叫 Gemini AI 分析 ${validComments.length} 則留言...`);
-  const result = await callGeminiAnalysis(validComments, brandName, geminiApiKey);
+  const result = await callGeminiAnalysis(validComments, brandName, geminiApiKey, options.onFailure);
 
   if (!Array.isArray(result?.categories) || !result.categories.length ||
       !result.categories.every(item => typeof item?.category === 'string' &&
