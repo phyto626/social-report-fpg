@@ -305,6 +305,7 @@
                     </div>
 
                     <div id="submitArea">
+                        <p id="aiConfigNote" class="text-sm text-amber-800 leading-relaxed mb-3" role="status" hidden></p>
                         <p id="existingNote" class="text-sm text-sub leading-relaxed" aria-live="polite"></p>
                         <button id="generateBtn" class="btn btn-primary w-full" disabled>
                             <span id="btnText">產生報告</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
@@ -638,6 +639,7 @@
             if (tab === 'trends' && byId('modeTrend').getAttribute('aria-pressed') === 'true') initTrendsDashboard();
         }
 
+        let geminiConfigured;
         async function loadBrands() {
             const container = document.getElementById('brandOptions');
             const empty = document.getElementById('brandOptionsEmpty');
@@ -647,6 +649,7 @@
                 if (!res.ok) throw new Error('品牌載入失敗');
                 const data = await res.json();
                 const brands = data.brands || [];
+                geminiConfigured = data.geminiConfigured;
                 byId('connection').textContent = brands.length ? 'Facebook 已設定' : 'Facebook 未設定';
                 byId('connection').classList.toggle('ready', brands.length > 0);
                 container.innerHTML = '';
@@ -763,6 +766,13 @@
             const existing = reportGroups.find(g => g.brandKey === currentBrand && g.files.html
                 && g.startDate === startInput.value && g.endDate === endInput.value);
             const justDone = document.getElementById('statusContainer').style.display === 'block';
+            const aiNote = byId('aiConfigNote');
+            const fallback = [
+                byId('chkComments').checked && '留言只列總數',
+                byId('chkInsights').checked && '內容特徵改列貼文比較',
+            ].filter(Boolean).join('，');
+            aiNote.hidden = justDone || !currentBrand || geminiConfigured !== false || !fallback;
+            aiNote.textContent = aiNote.hidden ? '' : `尚未設定 Gemini，${fallback}。如需 AI 分析，請先設定伺服器的 GEMINI_API_KEY 並重新部署。`;
             const btn = document.getElementById('generateBtn');
             byId('preview').classList.toggle('complete', justDone);
             btn.classList.toggle('btn-primary', !justDone);

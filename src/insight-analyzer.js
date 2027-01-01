@@ -7,9 +7,7 @@
  *  3. 呼叫 Gemini API 歸納 4 個內容特徵洞察（含 actionTips）
  *  4. 解析 JSON 回傳結構化結果
  */
-const axios = require('axios');
-
-const MODEL = 'gemini-3.8-flash';
+const { generateJson } = require('./gemini-client');
 
 // ───── 貼文格式化 ─────
 
@@ -139,61 +137,6 @@ ${lowBlock}
 - 只輸出 JSON`;
 }
 
-// ───── Gemini API 呼叫 ─────
-
-/**
- * 呼叫 Gemini API 分析內容特徵
- * @param {string} prompt
- * @param {string} geminiApiKey
- * @returns {Promise<object|null>}
- */
-async function callGeminiInsightAnalysis(prompt, geminiApiKey, retries = 3) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${geminiApiKey}`;
-
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const response = await axios.post(endpoint, {
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: 4096,
-        },
-      }, {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 60000,
-      });
-
-      const raw = response.data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-      // 提取 JSON（可能被 ```json ``` 包裹）
-      const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        console.error('[InsightAnalyzer] 無法從 Gemini 回應提取 JSON:', raw.substring(0, 300));
-        return null;
-      }
-
-      return JSON.parse(jsonMatch[0]);
-    } catch (err) {
-      const status = err.response?.status;
-      const isRetryable = status === 503 || status === 429;
-
-      console.error(`[InsightAnalyzer] Gemini API 呼叫失敗（第 ${attempt} 次）:`, err.message);
-      if (err.response?.data) {
-        console.error('[InsightAnalyzer] 回應內容:', JSON.stringify(err.response.data).substring(0, 500));
-      }
-
-      if (isRetryable && attempt < retries) {
-        const waitSec = attempt * 3;
-        console.log(`[InsightAnalyzer] 伺服器壅塞（${status}），${waitSec} 秒後自動重試...`);
-        await new Promise(resolve => setTimeout(resolve, waitSec * 1000));
-      } else {
-        return null;
-      }
-    }
-  }
-  return null;
-}
-
 // ───── 主流程 ─────
 
 /**
@@ -230,9 +173,11 @@ async function analyzeInsights(posts, brandName, brandKey, options = {}) {
 
   console.log(`[InsightAnalyzer] 正在呼叫 Gemini 分析內容特徵（高表現 ${highPosts.length} 篇 / 低表現 ${lowPosts.length} 篇）...`);
 
-  const result = await callGeminiInsightAnalysis(prompt, geminiApiKey);
+  const result = await generateJson(prompt, geminiApiKey);
 
-  if (!result || !Array.isArray(result.insights) || result.insights.length === 0) {
+  if (!Array.isArray(result?.insights) || !result.insights.length ||
+      !result.insights.every(item => typeof item?.title === 'string' &&
+        Array.isArray(item.actionTips ?? []) && Array.isArray(item.samplePostIds ?? []))) {
     console.log('[InsightAnalyzer] AI 回傳格式不符或失敗，將使用靜態分析。');
     return null;
   }

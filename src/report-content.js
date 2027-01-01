@@ -290,7 +290,10 @@ function buildReportContent(analysis, selected = analysis.sections) {
 function describeAiGaps(analysis, hasApiKey) {
   const { comments, insights } = normalizeSections(analysis.sections);
   if (!comments && !insights) return [];
-  if (!hasApiKey) return ['沒有設定 GEMINI_API_KEY，這份報告沒有 AI 分析：留言只列總數，內容特徵改列貼文比較。'];
+  if (!hasApiKey) {
+    const fallback = [comments && '留言只列總數', insights && '內容特徵改列貼文比較'].filter(Boolean).join('，');
+    return [`這份報告未使用 AI，${fallback}。請設定伺服器的 GEMINI_API_KEY，重新部署後再產生報告。`];
+  }
   const gaps = [];
   if (comments && analysis.commentInsights?.source === 'insufficient') gaps.push('有效留言不到 3 則，沒有做留言分類。');
   else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push('AI 留言分析失敗，報告只列留言總數。可以稍後重新產生。');

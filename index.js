@@ -116,7 +116,7 @@ async function main() {
     const analysisResult = analyzer.analyze();
 
     // ===== Step 3.5: AI 留言分析 =====
-    const geminiApiKey = process.env.GEMINI_API_KEY;
+    const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
     if (geminiApiKey) {
       console.log('\n🧠 正在呼叫 Gemini AI 分析留言...');
       const commentInsights = await analyzeComments(
