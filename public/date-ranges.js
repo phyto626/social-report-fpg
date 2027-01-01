@@ -76,5 +76,14 @@
     return `${start.replaceAll('-', '/')} – ${end.replaceAll('-', '/')}`;
   }
 
-  return { preset, comparison, isWholeMonth, label, dayCount };
+  // 與後端 getPreviousPeriod 的規則相同：整月對上月，其他區間對前 N 天。
+  function describe(start, end) {
+    const days = dayCount(start, end);
+    const whole = isWholeMonth(start, end);
+    const previous = whole && preset('lastMonth', parse(start));
+    const basis = whole ? label(previous.start, previous.end) : `前 ${days} 天`;
+    return { days, whole, label: label(start, end), basis };
+  }
+
+  return { preset, comparison, isWholeMonth, label, dayCount, describe };
 });
