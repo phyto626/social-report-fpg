@@ -168,8 +168,13 @@ const reportDataCache = {};
 const GENERATE_STEPS = ['fetch', 'previous', 'comments', 'insights', 'files'];
 const AI_STEPS = ['comments', 'insights'];
 
+function canRetryComments(analysis, version) {
+  return Boolean(analysis?.fetchedAt && analysis.fetchedAt === version &&
+    analysis.sections?.comments && analysis.commentInsights?.source === 'error');
+}
+
 app.post('/api/generate', async (req, res) => {
-  const { startDate, endDate, brand, selectedSections } = req.body || {};
+  const { startDate, endDate, brand, selectedSections, retryCommentsFor } = req.body || {};
 
   if (!startDate || !endDate) {
     return res.status(400).json({ success: false, message: '請提供起始與結束日期' });
@@ -184,30 +189,44 @@ app.post('/api/generate', async (req, res) => {
 
   const geminiApiKey = getGeminiApiKey();
   const stream = openProgressStream(req, res);
+  const retrying = retryCommentsFor !== undefined;
   const sections = normalizeSections(selectedSections);
-  const steps = GENERATE_STEPS.filter(s => !AI_STEPS.includes(s) || (geminiApiKey && sections[s]));
+  const steps = retrying ? ['comments', 'files'] : GENERATE_STEPS.filter(s => !AI_STEPS.includes(s) || (geminiApiKey && sections[s]));
   // 數字一算好就跟著進度送出，讓使用者不必等 AI 分析跑完
   const ready = {};
   const reportStep = (step, detail = {}) => stream.progress({ steps, step, ...ready, ...detail });
 
   try {
-    console.log(`[Web API] 品牌：${brandConfig.name} | 開始抓取 ${startDate} ~ ${endDate} 數據...`);
-
-    reportStep('fetch');
-    const { rawData, analysis: analysisResult } = await fetchAnalysis(
-      brandKey, startDate, endDate, detail => reportStep('fetch', detail)
-    );
-
-    if (rawData.posts.length === 0) {
-      return stream.finish({ success: false, message: '該期間沒有貼文數據，無法生成報告。' });
+    let analysisResult;
+    if (retrying) {
+      // 只接受原存檔的時間戳，不信任前端提供的留言、章節或 AI 資料。
+      if (!geminiApiKey || typeof retryCommentsFor !== 'string' || !retryCommentsFor ||
+          ![startDate, endDate].every(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))) {
+        return stream.finish({ success: false, message: '請確認報告日期、版本與 Gemini 設定。' }, 400);
+      }
+      analysisResult = await loadReportAnalysis(outputDir, brandKey, startDate, endDate);
+      if (!canRetryComments(analysisResult, retryCommentsFor)) {
+        return stream.finish({ success: false, message: '報告已更新或沒有待重試的留言分析。請重新開啟報告。' }, 409);
+      }
+      ready.kpi = analysisResult.kpi;
+    } else {
+      reportStep('fetch');
+      const { analysis } = await fetchAnalysis(
+        brandKey, startDate, endDate, detail => reportStep('fetch', detail)
+      );
+      if (!analysis.posts.length) {
+        return stream.finish({ success: false, message: '該期間沒有貼文數據，無法生成報告。' });
+      }
+      analysisResult = analysis;
+      analysisResult.sections = sections;
+      analysisResult.commentInsights = null;
+      analysisResult.aiInsights = null;
+      ready.kpi = analysisResult.kpi;
+      reportStep('previous');
+      analysisResult.prevPeriod = await buildPrevPeriodSummary(
+        brandKey, startDate, endDate, detail => reportStep('previous', detail)
+      );
     }
-
-    // 上一期觸及（選整月 → 上個月；其他區間 → 前一個等長區間）
-    ready.kpi = analysisResult.kpi;
-    reportStep('previous');
-    analysisResult.prevPeriod = await buildPrevPeriodSummary(
-      brandKey, startDate, endDate, detail => reportStep('previous', detail)
-    );
     ready.prevPeriod = comparePreviousReach(analysisResult);
 
     const aiErrors = {};
@@ -215,13 +234,11 @@ app.post('/api/generate', async (req, res) => {
       geminiApiKey,
       onFailure: reason => { aiErrors[section] = reason; },
     });
-    analysisResult.commentInsights = null;
-    analysisResult.aiInsights = null;
     if (steps.includes('comments')) {
       console.log('[Web API] 正在進行 AI 留言分析...');
       reportStep('comments');
       analysisResult.commentInsights = await analyzeComments(
-        analysisResult.posts, brandConfig.name, aiOptions('comments')
+        analysisResult.posts, brandConfig.name, { ...aiOptions('comments'), retrying }
       );
     }
     if (steps.includes('insights')) {
@@ -232,13 +249,21 @@ app.post('/api/generate', async (req, res) => {
       );
     }
 
+    if (retrying) {
+      if (analysisResult.commentInsights?.source !== 'gemini') {
+        const reason = aiErrors.comments || '未取得有效的留言分類';
+        return stream.finish({ success: false, message: `${reason}，原報告未變更。` }, 502);
+      }
+      // 分析期間有其他人重新產報時，不用舊資料蓋過新報告。
+      const latest = await loadReportAnalysis(outputDir, brandKey, startDate, endDate);
+      if (!canRetryComments(latest, retryCommentsFor)) {
+        return stream.finish({ success: false, message: '報告版本已變更，請重新開啟報告。' }, 409);
+      }
+    }
     reportStep('files');
-    // 保留完整分析結果與區塊選擇，之後補產的簡報才會跟這份報告一致
-    analysisResult.sections = sections;
-    reportDataCache[`${brandKey}_${startDate}_${endDate}`] = analysisResult;
-    await saveAnalysis(outputDir, brandKey, startDate, endDate, analysisResult, 'analysis');
-
     const html = new ReportGenerator(analysisResult).generate();
+    const saved = await saveAnalysis(outputDir, brandKey, startDate, endDate, analysisResult, 'analysis', { required: retrying });
+    reportDataCache[`${brandKey}_${startDate}_${endDate}`] = analysisResult;
     const reportFileName = `${brandConfig.name}_${startDate}_to_${endDate}_社群成果分析報告.html`;
     const reportUrl = await saveArtifact(outputDir, reportFileName, html, 'text/html; charset=utf-8');
     const excelUrl = process.env.EXPORT_EXCEL !== 'false' ? await createExcel(analysisResult) : null;
@@ -252,6 +277,7 @@ app.post('/api/generate', async (req, res) => {
       kpi: analysisResult.kpi,
       prevPeriod: ready.prevPeriod,
       brandName: brandConfig.name,
+      retryCommentsFor: saved && canRetryComments(analysisResult, analysisResult.fetchedAt) ? analysisResult.fetchedAt : null,
       aiGaps: describeAiGaps(analysisResult, Boolean(geminiApiKey), aiErrors),
     });
   } catch (err) {
@@ -273,6 +299,8 @@ async function createExcel(analysis) {
 
 /** 取得先前產生報告時的分析資料（記憶體 → 快取檔） */
 async function getReportAnalysis(brandKey, startDate, endDate) {
+  // 其他 Vercel 執行個體可能剛補完留言，補產簡報時以持久化版本為準。
+  if (isBlobEnabled) return loadReportAnalysis(outputDir, brandKey, startDate, endDate);
   const cacheKey = `${brandKey}_${startDate}_${endDate}`;
   if (!reportDataCache[cacheKey]) {
     const analysis = await loadReportAnalysis(outputDir, brandKey, startDate, endDate);

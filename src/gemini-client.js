@@ -21,9 +21,9 @@ function failureReason(err) {
   }
 }
 
-async function generateJson(prompt, geminiApiKey, onFailure) {
+async function generateJson(prompt, geminiApiKey, onFailure, { responseSchema, timeoutMs = 90000 } = {}) {
   // 每章節的重試共用時間上限，預留抓取資料與寫入報告的時間。
-  const deadline = Date.now() + 90000;
+  const deadline = Date.now() + timeoutMs;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
@@ -35,6 +35,7 @@ async function generateJson(prompt, geminiApiKey, onFailure) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: 'application/json',
+          responseSchema,
           maxOutputTokens: 4096,
           thinkingConfig: { thinkingLevel: 'MINIMAL' },
         },
