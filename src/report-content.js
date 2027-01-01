@@ -301,7 +301,9 @@ function describeAiGaps(analysis, hasApiKey, errors = {}) {
   const gaps = [];
   if (comments && analysis.commentInsights?.source === 'insufficient') gaps.push('有效留言不到 3 則，沒有做留言分類。');
   else if (comments && commentInsights(analysis).kind !== 'ai') gaps.push(`AI 留言分析失敗。${errors.comments || analysis.commentInsights?.reason || 'Gemini 未提供有效的留言分類'}。`);
-  if (insights && !analysis.aiInsights && analysis.posts.length >= 3) gaps.push(`AI 內容特徵分析失敗，報告改列貼文比較。${errors.insights || 'Gemini 未提供有效的內容特徵'}。`);
+  if (insights && analysis.aiInsights?.source !== 'gemini' && analysis.posts.length >= 3) {
+    gaps.push(`AI 內容特徵分析失敗，報告改列貼文比較。${errors.insights || analysis.aiInsights?.reason || 'Gemini 未提供有效的內容特徵'}。`);
+  }
   return gaps;
 }
 

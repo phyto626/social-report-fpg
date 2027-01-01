@@ -166,18 +166,23 @@ const reportDataCache = {};
 
 // 步驟代號，顯示名稱與圖示由前端決定
 const GENERATE_STEPS = ['fetch', 'previous', 'comments', 'insights', 'files'];
-const AI_STEPS = ['comments', 'insights'];
+const AI_FIELDS = { comments: 'commentInsights', insights: 'aiInsights' };
 
-function canRetryComments(analysis, version) {
-  return Boolean(analysis?.fetchedAt && analysis.fetchedAt === version &&
-    analysis.sections?.comments && analysis.commentInsights?.source === 'error');
+function retryVersionFor(analysis, section) {
+  if (!analysis?.sections?.[section] || analysis[AI_FIELDS[section]]?.source !== 'error') return null;
+  if (section === 'insights' && !(analysis.posts?.length >= 3)) return null;
+  return analysis.fetchedAt || null;
 }
 
 app.post('/api/generate', async (req, res) => {
-  const { startDate, endDate, brand, selectedSections, retryCommentsFor } = req.body || {};
+  const { startDate, endDate, brand, selectedSections, retryCommentsFor, retryInsightsFor } = req.body || {};
 
   if (!startDate || !endDate) {
     return res.status(400).json({ success: false, message: '請提供起始與結束日期' });
+  }
+
+  if (retryCommentsFor !== undefined && retryInsightsFor !== undefined) {
+    return res.status(400).json({ success: false, message: '一次只能重試一個章節。' });
   }
 
   // 取得品牌設定
@@ -189,9 +194,11 @@ app.post('/api/generate', async (req, res) => {
 
   const geminiApiKey = getGeminiApiKey();
   const stream = openProgressStream(req, res);
-  const retrying = retryCommentsFor !== undefined;
+  const retrySection = retryCommentsFor !== undefined ? 'comments' : retryInsightsFor !== undefined ? 'insights' : null;
+  const retryVersion = retrySection === 'comments' ? retryCommentsFor : retryInsightsFor;
+  const retrying = Boolean(retrySection);
   const sections = normalizeSections(selectedSections);
-  const steps = retrying ? ['comments', 'files'] : GENERATE_STEPS.filter(s => !AI_STEPS.includes(s) || (geminiApiKey && sections[s]));
+  const steps = retrying ? [retrySection, 'files'] : GENERATE_STEPS.filter(s => !AI_FIELDS[s] || (geminiApiKey && sections[s]));
   // 數字一算好就跟著進度送出，讓使用者不必等 AI 分析跑完
   const ready = {};
   const reportStep = (step, detail = {}) => stream.progress({ steps, step, ...ready, ...detail });
@@ -199,14 +206,14 @@ app.post('/api/generate', async (req, res) => {
   try {
     let analysisResult;
     if (retrying) {
-      // 只接受原存檔的時間戳，不信任前端提供的留言、章節或 AI 資料。
-      if (!geminiApiKey || typeof retryCommentsFor !== 'string' || !retryCommentsFor ||
+      // 只接受原存檔的時間戳，不信任前端提供的貼文、留言、章節或 AI 資料。
+      if (!geminiApiKey || typeof retryVersion !== 'string' || !retryVersion ||
           ![startDate, endDate].every(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))) {
         return stream.finish({ success: false, message: '請確認報告日期、版本與 Gemini 設定。' }, 400);
       }
       analysisResult = await loadReportAnalysis(outputDir, brandKey, startDate, endDate);
-      if (!canRetryComments(analysisResult, retryCommentsFor)) {
-        return stream.finish({ success: false, message: '報告已更新或沒有待重試的留言分析。請重新開啟報告。' }, 409);
+      if (retryVersionFor(analysisResult, retrySection) !== retryVersion) {
+        return stream.finish({ success: false, message: '報告已更新或此章節無需重試。請重新開啟報告。' }, 409);
       }
       ready.kpi = analysisResult.kpi;
     } else {
@@ -232,13 +239,14 @@ app.post('/api/generate', async (req, res) => {
     const aiErrors = {};
     const aiOptions = (section) => ({
       geminiApiKey,
+      retrying,
       onFailure: reason => { aiErrors[section] = reason; },
     });
     if (steps.includes('comments')) {
       console.log('[Web API] 正在進行 AI 留言分析...');
       reportStep('comments');
       analysisResult.commentInsights = await analyzeComments(
-        analysisResult.posts, brandConfig.name, { ...aiOptions('comments'), retrying }
+        analysisResult.posts, brandConfig.name, aiOptions('comments')
       );
     }
     if (steps.includes('insights')) {
@@ -250,15 +258,19 @@ app.post('/api/generate', async (req, res) => {
     }
 
     if (retrying) {
-      if (analysisResult.commentInsights?.source !== 'gemini') {
-        const reason = aiErrors.comments || '未取得有效的留言分類';
+      const field = AI_FIELDS[retrySection];
+      if (analysisResult[field]?.source !== 'gemini') {
+        const reason = aiErrors[retrySection] || '未取得有效的分析結果';
         return stream.finish({ success: false, message: `${reason}，原報告未變更。` }, 502);
       }
       // 分析期間有其他人重新產報時，不用舊資料蓋過新報告。
       const latest = await loadReportAnalysis(outputDir, brandKey, startDate, endDate);
-      if (!canRetryComments(latest, retryCommentsFor)) {
+      if (retryVersionFor(latest, retrySection) !== retryVersion) {
         return stream.finish({ success: false, message: '報告版本已變更，請重新開啟報告。' }, 409);
       }
+      // 另一章節可能已在這段時間補齊，只替換本次重試的結果。
+      latest[field] = analysisResult[field];
+      analysisResult = latest;
     }
     reportStep('files');
     const html = new ReportGenerator(analysisResult).generate();
@@ -277,7 +289,8 @@ app.post('/api/generate', async (req, res) => {
       kpi: analysisResult.kpi,
       prevPeriod: ready.prevPeriod,
       brandName: brandConfig.name,
-      retryCommentsFor: saved && canRetryComments(analysisResult, analysisResult.fetchedAt) ? analysisResult.fetchedAt : null,
+      retryCommentsFor: saved ? retryVersionFor(analysisResult, 'comments') : null,
+      retryInsightsFor: saved ? retryVersionFor(analysisResult, 'insights') : null,
       aiGaps: describeAiGaps(analysisResult, Boolean(geminiApiKey), aiErrors),
     });
   } catch (err) {

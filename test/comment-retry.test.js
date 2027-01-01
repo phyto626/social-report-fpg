@@ -33,8 +33,8 @@ test('48 則留言篩出 25 則，失敗後可單獨重試，保留既有內容�
     pageInfo: { followersCount: 123 }, startDate, endDate, posts,
   }));
   const post = t.mock.method(axios, 'post', async (_, body) => {
-    if (body.generationConfig.responseSchema) throw Object.assign(new Error(), { code: 'ECONNABORTED' });
-    return reply({ insights: [{ title: '原本的內容洞察' }] });
+    if (body.generationConfig.responseSchema.properties.categories) throw Object.assign(new Error(), { code: 'ECONNABORTED' });
+    return reply({ insights: [{ label: '教學', title: '原本的內容洞察', actionTips: ['示範補充'], samplePostNumbers: [1], isNew: false }] });
   });
   const server = require('../server').listen(0, '127.0.0.1');
   t.after(() => server.close());
